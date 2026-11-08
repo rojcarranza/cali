@@ -11,6 +11,7 @@ Status: pre-build. Phases tracked in `docs/` (brief, design, requirements, archi
 - Run: `go run ./cmd/cali --version`
 
 ## Rules
+- Read `VISION.md` before proposing or accepting a change: it says what Cali accepts and resists.
 - Work only on the current task. One phase or task at a time.
 - Tests first (TDD). A task is done only when its verify command passes.
 - Follow the ADRs in `docs/adr/`. No new dependency, datastore or service without a new ADR.
