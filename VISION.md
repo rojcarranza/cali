@@ -32,10 +32,11 @@ A user can find a skill and read what it does and how it is used before installi
 Any git repo is a valid source, the user's own or someone else's, and a source can name one skill, a folder or a whole repo (PR #28, README).
 Personal and work skills sit side by side in the same manifests and are treated alike (brief).
 
-## One place to talk about skills
+## The orchestrator of agent skills
 
-The direction, not yet built, is that the user talks only to cali about agent skills.
-The user describes a scenario or situation, cali recommends the skills that fit it, and cali loads them.
+The direction, not yet built, is that cali orchestrates the user's agent skills and the user talks only to cali about them.
+The user describes a use case, cali recommends the skills that fit it, and cali loads them.
+Cali manages the skills from then on, and the user does not manage them by hand.
 A change toward this keeps every other principle here: the user's edits, pins and manifests stay theirs.
 
 ## Small, quiet and explicit
@@ -54,6 +55,6 @@ It does not manage MCP servers or agent instruction files, and it does not strea
 It supports Claude Code and GitHub Copilot today because those are the subscriptions in use, and no design choice limits it to them; a new agent is added as a target through an ADR.
 The repo holds itself to the same standard: gates run through `no-mistakes`, each behavior has a test, and every decision with a cost has an ADR.
 
-A change aligns when it moves toward one place to talk about skills, or helps the user find, learn about, load or update skills from a git source into the folders an agent reads.
+A change aligns when it moves cali toward orchestrating skills from the user's use case, or helps the user find, learn about, load or update skills from a git source into the folders an agent reads.
 It must also keep every local edit and pin, behave the same on all three platforms, and add no dependency or service without an ADR.
 A change should be resisted when it can lose an edit, makes cali a hosted catalog or registry for others, resolves or installs dependencies, or works on one OS only.
