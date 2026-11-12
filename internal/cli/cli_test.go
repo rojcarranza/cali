@@ -41,6 +41,7 @@ func setup(t *testing.T) (repoURL, project string) {
 	t.Setenv("GITHUB_TOKEN", "")
 	t.Setenv("GH_TOKEN", "")
 	t.Setenv("CALI_MANIFEST", "")
+	t.Setenv("WSL_DISTRO_NAME", "") // a test must not reach the real Windows home
 
 	r := filepath.Join(base, "repo")
 	if err := os.MkdirAll(filepath.Join(r, "skills", "x"), 0o755); err != nil {

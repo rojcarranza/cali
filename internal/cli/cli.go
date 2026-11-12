@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,11 +21,52 @@ import (
 
 	"github.com/rojcarranza/cali/internal/dirs"
 	"github.com/rojcarranza/cali/internal/install"
+	"github.com/rojcarranza/cali/internal/manifest"
 	"github.com/rojcarranza/cali/internal/targets"
 )
 
 // version is printed by --version.
 var version = "dev"
+
+// buildVersion names the build when version was not set by hand: the commit
+// for a checkout built with make install, the module version (a tag or a
+// pseudo-version that ends in the commit) for go install.
+func buildVersion(info *debug.BuildInfo, ok bool) string {
+	if !ok {
+		return "dev"
+	}
+	var rev string
+	dirty := false
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	if len(rev) > 12 {
+		rev = rev[:12]
+	}
+	switch {
+	case rev != "" && dirty:
+		return rev + "-dirty"
+	case rev != "":
+		return rev
+	case info.Main.Version != "" && info.Main.Version != "(devel)":
+		return info.Main.Version
+	}
+	return "dev"
+}
+
+func init() {
+	if version == "dev" {
+		version = buildVersion(debug.ReadBuildInfo())
+	}
+}
+
+// updateCommand is how a user gets a newer cali.
+const updateCommand = "go install github.com/rojcarranza/cali/cmd/cali@latest"
 
 // allowFileScheme admits file:// sources. Only tests set it.
 var allowFileScheme = false
@@ -33,6 +76,9 @@ var warnOut io.Writer = os.Stderr
 
 // dirsFS is what dirs asks the file system. Tests replace it.
 var dirsFS = dirs.FS{Exists: pathExists, Glob: filepath.Glob, IsDir: pathIsDir, Profile: windowsProfile}
+
+// jsonRequested is set by Execute when args hold --json.
+var jsonRequested bool
 
 // manifestPath is the persistent --manifest flag; newRoot resets it to "" for each run.
 var manifestPath string
@@ -44,6 +90,7 @@ var windowsHome bool
 func Execute(args []string, out, errw io.Writer) int {
 	warnOut = errw
 	agentMode, ranCommand = wantsAgent(args), false
+	jsonRequested = slices.ContainsFunc(args, func(a string) bool { return a == "--json" || strings.HasPrefix(a, "--json=") })
 	root := newRoot(out)
 	root.SetArgs(args)
 	root.SetOut(out)
@@ -51,6 +98,10 @@ func Execute(args []string, out, errw io.Writer) int {
 	if err := root.ExecuteContext(context.Background()); err != nil {
 		if !errors.Is(err, errFindings) && !errors.Is(err, install.ErrSkipped) { // already reported on stdout
 			_, _ = fmt.Fprintln(errw, "cali: "+err.Error())
+			var uf *manifest.UnknownFieldError
+			if errors.As(err, &uf) {
+				_, _ = fmt.Fprintf(errw, "cali %s may be older than the cali that wrote it; update with: %s\n", version, updateCommand)
+			}
 		}
 		if agentMode && !ranCommand {
 			return exitUsage
@@ -60,7 +111,14 @@ func Execute(args []string, out, errw io.Writer) int {
 	return 0
 }
 
-func newRoot(out io.Writer) *cobra.Command {
+func newRoot(out0 io.Writer) *cobra.Command {
+	// Only a --json run in WSL can need the swap (homes.go); every other run
+	// keeps the real writer, so terminals render as before.
+	sw := &swapWriter{w: out0}
+	out := out0
+	if jsonRequested && os.Getenv("WSL_DISTRO_NAME") != "" {
+		out = sw
+	}
 	windowsHome = false
 	var global, agent bool
 	root := &cobra.Command{
@@ -127,6 +185,8 @@ func newRoot(out io.Writer) *cobra.Command {
 	root.AddCommand(add, newListCmd(out, &global), newShowCmd(out, &global), newStatusCmd(out, &global),
 		newSyncCmd(out, &global), newRemoveCmd(out, &global), newFindCmd(out, &global), newUpdateCmd(out, &global), newImportCmd(out, &global), newDoctorCmd(out, &global), newCatalogCmd(out, &global))
 	root.AddCommand(newLoadCmds(out, &global)...)
+	root.AddCommand(newSetupCmd(out))
+	wrapBothHomes(root, sw, &global, "load", "unload", "sync", "update", "status", "list", "remove")
 	root.AddCommand(newMCPCmd(&global))
 	return root
 }
@@ -155,7 +215,9 @@ func deps(out io.Writer) (install.Deps, error) {
 		return install.Deps{}, err
 	}
 	ds := dirs.Resolve(runtime.GOOS, os.Getenv, home, dirsFS)
-	if windowsHome && runtime.GOOS != "windows" { // cali.exe already uses the Windows home
+	if homeOverride != "" {
+		ds.Home = homeOverride // one pass of a both-homes run (homes.go)
+	} else if windowsHome && runtime.GOOS != "windows" { // cali.exe already uses the Windows home
 		wh, err := dirs.WindowsHome(os.Getenv, dirsFS)
 		if err != nil {
 			return install.Deps{}, err
@@ -178,6 +240,7 @@ func deps(out io.Writer) (install.Deps, error) {
 		AllowFileScheme: allowFileScheme,
 		Cwd:             cwd,
 		Manifest:        manifestPath,
+		Warn:            warn,
 	}, nil
 }
 

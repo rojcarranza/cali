@@ -5,6 +5,13 @@
 You need `go` (1.27+) and `git` on PATH.
 
 ```sh
+go install github.com/rojcarranza/cali/cmd/cali@latest   # puts cali in $(go env GOPATH)/bin
+cali --version                                           # prints the commit
+```
+
+Or build from a clone; `make install` copies `cali` to a folder on PATH:
+
+```sh
 git clone https://github.com/rojcarranza/cali.git ~/Dev/projects/cali
 cd ~/Dev/projects/cali
 make install        # Git Bash without make: sh scripts/install.sh
@@ -23,7 +30,16 @@ gh auth login
 
 The token goes only to `github.com`, through git's environment.
 
-## First run
+## Set up your skills repo
+
+```sh
+cali setup github:rojcarranza/agent-skills   # once per computer: no clone needed
+cali load roj-one-slide                      # from any folder
+```
+
+`cali setup` adds the repo to `sources` in your global `cali.yaml` and installs the `cali` skill. `cali load <name>` then finds the skill in that repo, pins it, records it as `load: on-demand` and copies it in. In WSL, setup also saves your Windows home, and `load`, `unload`, `sync`, `update`, `status`, `list` and `remove` with `-g` cover both it (VS Code, JetBrains) and the WSL home (Copilot CLI, Claude Code); see [ADR 0013](docs/adr/0013-load-from-skills-repos.md).
+
+## First run without setup
 
 ```sh
 export CALI_DEFAULT_SOURCE=github:rojcarranza/agent-skills   # add to ~/.zshrc or ~/.bashrc

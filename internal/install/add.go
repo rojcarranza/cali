@@ -54,6 +54,10 @@ type Deps struct {
 	// GlobalConfig returns the global config dir on first use of the global
 	// scope (ADR 0009's WSL fallback); nil means Dirs.Config.
 	GlobalConfig func() string
+	// From is --from: the one skills repo Load looks a new skill up in, instead of the sources in cali.yaml.
+	From string
+	// Warn receives warnings, such as a skills repo that could not be read; nil discards them.
+	Warn io.Writer
 }
 
 // AddRequest is one `cali add` invocation.
@@ -628,10 +632,7 @@ func pickPaths(repo *gitx.Repo, commit string, spec source.Spec, req AddRequest)
 	}
 	if repo.Local() {
 		// Installed copies a project commits (<root>/.claude/skills, .github/skills) are not sources.
-		found = slices.DeleteFunc(found, func(p string) bool {
-			p = "/" + p + "/"
-			return strings.Contains(p, "/.claude/skills/") || strings.Contains(p, "/.github/skills/")
-		})
+		found = slices.DeleteFunc(found, isInstalledCopy)
 	}
 	if len(found) == 0 && scanned > 0 {
 		return nil, fmt.Errorf("only installed copies (.claude/skills, .github/skills) found in %s; name the skill folder with .//<path>", spec.URL)

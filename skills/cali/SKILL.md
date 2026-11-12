@@ -39,6 +39,8 @@ If no catalog appears above (Copilot does not run it), run `cali catalog -a --js
 cali load <name> [<name>...]        # add -g for skills whose scope is global
 ```
 
+If a skill is not in the catalog but the user's skills repo has it, `cali load <name>` finds it there (set up once with `cali setup <repo>`), records it and loads it. A name in several repos exits 1 and asks for `--from <repo>`; a name in none exits 1: offer `cali find <name>`.
+
 Cali copies each skill into the skills folders and prints a line per folder with its path, such as `loaded x (claude): /path/to/x`. If it exits 1 with `kept ... modified`, the user edited that folder: tell them, and use the folder as it is. Do not delete it.
 
 ## 4. Use them

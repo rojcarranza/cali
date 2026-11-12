@@ -23,7 +23,7 @@ import (
 
 // isTTY reports whether w is a terminal; anything but an *os.File is not.
 func isTTY(w io.Writer) bool {
-	f, ok := w.(*os.File)
+	f, ok := unwrap(w).(*os.File)
 	if !ok {
 		return false
 	}
