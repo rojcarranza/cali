@@ -34,7 +34,7 @@ Personal and work skills sit side by side in the same manifests and are treated 
 
 ## The orchestrator of agent skills
 
-The direction, not yet built, is that cali orchestrates the user's agent skills and the user talks only to cali about them.
+The direction, built in steps under ADR 0011, is that cali orchestrates the user's agent skills and the user talks only to cali about them.
 The user describes a use case, cali recommends the skills that fit it, and cali loads them.
 Cali manages the skills from then on, and the user does not manage them by hand.
 A change toward this keeps every other principle here: the user's edits, pins and manifests stay theirs.
@@ -51,7 +51,7 @@ Slow work shows a loader, and a command that fetches says so (issue #37, PR #38,
 Cali is not an AI agent today: it calls no model, and its update recommendations are rules (PR #1).
 It is not a registry, a website or a public catalog, and it has no team, sharing or publishing features (brief).
 It does not write, lint or evaluate skill content, and it does not resolve dependencies; `doctor` and `status` warn about unmet needs and install nothing (brief, ADR 0006).
-It does not manage MCP servers or agent instruction files, and it does not stream skills into context or run skill scripts.
+It does not manage MCP servers or agent instruction files, and it copies a skill into the folders an agent reads on request (ADR 0011) but does not stream skills into context or run skill scripts.
 It supports Claude Code and GitHub Copilot today because those are the subscriptions in use, and no design choice limits it to them; a new agent is added as a target through an ADR.
 The repo holds itself to the same standard: gates run through `no-mistakes`, each behavior has a test, and every decision with a cost has an ADR.
 

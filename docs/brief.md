@@ -31,7 +31,7 @@ Cali is one Go binary that installs, pins, updates and syncs agent skills from a
 
 ## Non-goals
 1. Not an AI agent. Cali never calls an LLM.
-2. No `load` (streaming skills into agent context) and no `run` (executing skill scripts) in the MVP.
+2. No `run` (executing skill scripts) in the MVP. `load` (streaming skills into agent context) was a non-goal; ADR 0011 puts copying a skill on demand into scope.
 3. No automatic dependency resolution (versions, cycles, transitive installs). Warnings only.
 4. No full-screen interactive dashboard in the MVP (planned for v1.1).
 5. No hosted registry, website or public catalog service.
