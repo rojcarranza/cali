@@ -120,6 +120,9 @@ func wrapBothHomes(root *cobra.Command, out *swapWriter, global *bool, names ...
 				}
 			}
 			if afterFirst != nil {
+				if after := snapshot(shared); after != nil && !sameFiles(after, afterFirst) {
+					_, _ = fmt.Fprintln(warnOut, "warning: the two homes ended in different states (an edited folder was kept in one of them); the cali.yaml and cali.lock of the "+homes[0].Label+" home stay. Check both with: cali status -g")
+				}
 				restore(afterFirst)
 			}
 			if jsonOut && sawJSON {
@@ -170,6 +173,10 @@ func snapshot(fs []fileState) []fileState {
 		}
 	}
 	return out
+}
+
+func sameFiles(a, b []fileState) bool {
+	return slices.EqualFunc(a, b, func(x, y fileState) bool { return x.path == y.path && bytes.Equal(x.data, y.data) && (x.data == nil) == (y.data == nil) })
 }
 
 // restore writes the recorded content back, or removes a file that was absent.

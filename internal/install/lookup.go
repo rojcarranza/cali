@@ -222,7 +222,7 @@ func recordLoaded(ctx context.Context, d Deps, sc scope, m manifest.Manifest, l 
 	if out == nil {
 		out = io.Discard
 	}
-	_, _ = fmt.Fprintf(out, "recorded %s (%s) from %s as load: on-demand in %s\n", name, shortCommit(commit), sk.Source, sc.manifest)
+	_, _ = fmt.Fprintf(out, "recorded %s (%s) from %s as load: on-demand in %s\n", name, shortCommit(commit), render.Sanitize(sk.Source), render.Sanitize(sc.manifest))
 	return m, l, nil
 }
 
