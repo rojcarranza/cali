@@ -62,6 +62,13 @@ func wrapBothHomes(root *cobra.Command, out *swapWriter, global *bool, names ...
 			if !g && (c.Name() == "load" || c.Name() == "unload") && len(args) > 0 {
 				if d, err := deps(out); err == nil { // flag-free load falls back to the global scope
 					g = install.LoadIsGlobal(d, args)
+					if !g && len(wslHomes(true)) > 0 {
+						for _, a := range args { // some global, some project: one pass would miss a home
+							if install.LoadIsGlobal(d, []string{a}) {
+								return errors.New("these names are in different scopes (some in this project, some only global); run " + c.Name() + " for each scope separately")
+							}
+						}
+					}
 				}
 			}
 			homes := wslHomes(g)
@@ -176,7 +183,9 @@ func snapshot(fs []fileState) []fileState {
 }
 
 func sameFiles(a, b []fileState) bool {
-	return slices.EqualFunc(a, b, func(x, y fileState) bool { return x.path == y.path && bytes.Equal(x.data, y.data) && (x.data == nil) == (y.data == nil) })
+	return slices.EqualFunc(a, b, func(x, y fileState) bool {
+		return x.path == y.path && bytes.Equal(x.data, y.data) && (x.data == nil) == (y.data == nil)
+	})
 }
 
 // restore writes the recorded content back, or removes a file that was absent.
