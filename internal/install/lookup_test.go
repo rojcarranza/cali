@@ -108,7 +108,8 @@ func TestLoadSecondTimeNeedsNoFetchAndUnloadKeepsRecord(t *testing.T) {
 func TestLoadFindsSkillThroughSourceCaliYaml(t *testing.T) {
 	other := repo(t, "other", map[string]string{"skills/zed/SKILL.md": skillMD("zed")})
 	r := repo(t, "list-repo", map[string]string{
-		".claude/skills/w/SKILL.md": skillMD("w"), // not scanned: an installed copy
+		".claude/skills/w/SKILL.md":   skillMD("w"),   // an installed copy
+		".claude/skills/zed/SKILL.md": skillMD("zed"), // a stale one: the list outranks it
 		"cali.yaml": "version: 1\nfuture: 1\nskills:\n  zed:\n    source: " + fileURL(other) + "//skills/zed\n    colour: red\n" +
 			"  w:\n    source: .//.claude/skills/w\n",
 	})

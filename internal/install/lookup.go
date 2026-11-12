@@ -107,10 +107,15 @@ func lookupSkill(ctx context.Context, d Deps, m manifest.Manifest, name string) 
 			}
 		}
 	}
-	// A copy that a repo commits for its own use only counts when nothing else has the name.
-	if i := slices.IndexFunc(found, func(c candidate) bool { return !isInstalledCopy(c.spec.Path) }); i >= 0 {
-		found = slices.DeleteFunc(found, func(c candidate) bool { return isInstalledCopy(c.spec.Path) })
+	// A copy that a repo commits for its own use only counts when neither a
+	// real folder nor a list entry has the name.
+	var copies []candidate
+	for _, c := range found {
+		if isInstalledCopy(c.spec.Path) {
+			copies = append(copies, c)
+		}
 	}
+	found = slices.DeleteFunc(found, func(c candidate) bool { return isInstalledCopy(c.spec.Path) })
 	if len(found) == 0 { // 2. the list in the repo's own cali.yaml, at the refs it pins
 		for _, o := range opens {
 			data, err := o.repo.ReadFile(o.commit, userManifestFile)
@@ -147,6 +152,9 @@ func lookupSkill(ctx context.Context, d Deps, m manifest.Manifest, name string) 
 			}
 			add(c)
 		}
+	}
+	if len(found) == 0 {
+		found = copies
 	}
 	switch len(found) {
 	case 0:
