@@ -126,6 +126,7 @@ func newRoot(out io.Writer) *cobra.Command {
 	root.AddCommand(add, newListCmd(out, &global), newShowCmd(out, &global), newStatusCmd(out, &global),
 		newSyncCmd(out, &global), newRemoveCmd(out, &global), newFindCmd(out, &global), newUpdateCmd(out, &global), newImportCmd(out, &global), newDoctorCmd(out, &global), newCatalogCmd(out, &global))
 	root.AddCommand(newLoadCmds(out, &global)...)
+	root.AddCommand(newMCPCmd(&global))
 	return root
 }
 
