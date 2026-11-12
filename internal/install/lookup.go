@@ -98,6 +98,10 @@ func lookupSkill(ctx context.Context, d Deps, m manifest.Manifest, name string) 
 			continue // a repo that only keeps a list has no folders to find
 		}
 		for _, p := range paths {
+			// A copy that a repo commits for its own use is not a source of the skill.
+			if o.spec.Path == "" && (strings.Contains("/"+p+"/", "/.claude/skills/") || strings.Contains("/"+p+"/", "/.github/skills/")) {
+				continue
+			}
 			if installName(o.spec, p) == name {
 				add(candidate{
 					skill: manifest.Skill{Source: manifestSource(o.raw, o.spec, p), Ref: o.spec.Ref},
@@ -150,11 +154,19 @@ func lookupSkill(ctx context.Context, d Deps, m manifest.Manifest, name string) 
 	case 1:
 		return found[0], repos, nil
 	}
+	// --from takes a skills repo, or repo//path when one repo holds the name twice.
+	byRepo := map[string]int{}
+	for _, c := range found {
+		byRepo[c.from]++
+	}
 	froms := make([]string, len(found))
 	for i, c := range found {
 		froms[i] = render.Sanitize(c.from)
+		if byRepo[c.from] > 1 {
+			froms[i] = render.Sanitize(c.skill.Source)
+		}
 	}
-	return candidate{}, nil, fmt.Errorf("%s is in several places: %s; pick one with --from <source>", render.Sanitize(name), strings.Join(froms, ", "))
+	return candidate{}, nil, fmt.Errorf("%s is in several places: %s; pick one with --from <repo> (or <repo>//<path> when one repo holds it twice)", render.Sanitize(name), strings.Join(froms, ", "))
 }
 
 // recordLoaded pins c as an on-demand skill: it stores the pristine copy,
