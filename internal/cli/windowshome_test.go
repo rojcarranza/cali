@@ -26,7 +26,9 @@ func TestWindowsHomeFlag(t *testing.T) {
 
 	t.Setenv("WSL_DISTRO_NAME", "Ubuntu")
 	old := dirsFS
-	dirsFS = dirs.FS{Exists: pathExists, Glob: func(p string) ([]string, error) {
+	t.Setenv("USER", filepath.Base(winHome))
+	t.Setenv("PATH", "/usr/bin")
+	dirsFS = dirs.FS{Exists: pathExists, IsDir: pathIsDir, Glob: func(p string) ([]string, error) {
 		if p == "/mnt/*/Users/*" {
 			return []string{"/mnt/c/Users/Public", winHome}, nil
 		}
@@ -91,7 +93,9 @@ func TestDoctorWindowsHome(t *testing.T) {
 	}
 	t.Setenv("WSL_DISTRO_NAME", "Ubuntu")
 	old := dirsFS
-	dirsFS = dirs.FS{Exists: pathExists, Glob: func(p string) ([]string, error) {
+	t.Setenv("USER", filepath.Base(winHome))
+	t.Setenv("PATH", "/usr/bin")
+	dirsFS = dirs.FS{Exists: pathExists, IsDir: pathIsDir, Glob: func(p string) ([]string, error) {
 		if p == "/mnt/*/Users/*" {
 			return []string{winHome}, nil
 		}

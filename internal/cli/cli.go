@@ -31,7 +31,7 @@ var allowFileScheme = false
 var warnOut io.Writer = os.Stderr
 
 // dirsFS is what dirs asks the file system. Tests replace it.
-var dirsFS = dirs.FS{Exists: pathExists, Glob: filepath.Glob}
+var dirsFS = dirs.FS{Exists: pathExists, Glob: filepath.Glob, IsDir: pathIsDir, Profile: windowsProfile}
 
 // manifestPath is the persistent --manifest flag; newRoot resets it to "" for each run.
 var manifestPath string
@@ -187,6 +187,33 @@ var ghToken = func() (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(string(b)), nil
+}
+
+func pathIsDir(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
+}
+
+// windowsProfile asks Windows for %USERPROFILE% through WSL interop and maps it
+// to a WSL path. It returns "" when interop is off or cmd.exe is missing.
+func windowsProfile() string {
+	cmd := exec.Command("cmd.exe", "/c", "echo %USERPROFILE%")
+	cmd.Dir = "/mnt/c" // cmd.exe warns about UNC paths when started elsewhere
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	win := strings.TrimSpace(string(out))
+	if win == "" || strings.Contains(win, "%") {
+		return ""
+	}
+	if b, err := exec.Command("wslpath", "-u", win).Output(); err == nil {
+		return strings.TrimSpace(string(b))
+	}
+	if len(win) > 2 && win[1] == ':' {
+		return "/mnt/" + strings.ToLower(win[:1]) + strings.ReplaceAll(win[2:], `\`, "/")
+	}
+	return ""
 }
 
 func pathExists(p string) bool {
