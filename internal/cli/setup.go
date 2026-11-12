@@ -49,6 +49,7 @@ func newSetupCmd(out io.Writer) *cobra.Command {
 			}
 			// Give the Windows home what the WSL home has, the cali skill included,
 			// and save it only after that worked, so a rerun tries again.
+			var soft error // a skipped skill must not keep the home from being saved
 			if res.SourceAdded || res.SelfInstalled || dirs.SavedWindowsHome(d.Dirs.Data) != w {
 				homeOverride = w
 				defer func() { homeOverride = "" }()
@@ -58,7 +59,10 @@ func newSetupCmd(out io.Writer) *cobra.Command {
 				}
 				d2.Global = true
 				if _, err := install.Sync(cmd.Context(), d2, false); err != nil {
-					return err
+					if !isSoft(err) {
+						return err
+					}
+					soft = err
 				}
 			}
 			if changed, err := dirs.SaveWindowsHome(d.Dirs.Data, w); err != nil {
@@ -67,7 +71,7 @@ func newSetupCmd(out io.Writer) *cobra.Command {
 				_, _ = fmt.Fprintf(out, "saved your Windows home %s\n", w)
 			}
 			_, _ = fmt.Fprintf(out, "loads go to %s (Copilot CLI, Claude Code) and %s (VS Code, JetBrains)\n", d.Dirs.Home, w)
-			return nil
+			return soft
 		},
 	}
 }
