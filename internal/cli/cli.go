@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -76,6 +77,9 @@ var warnOut io.Writer = os.Stderr
 // dirsFS is what dirs asks the file system. Tests replace it.
 var dirsFS = dirs.FS{Exists: pathExists, Glob: filepath.Glob, IsDir: pathIsDir, Profile: windowsProfile}
 
+// jsonRequested is set by Execute when args hold --json.
+var jsonRequested bool
+
 // manifestPath is the persistent --manifest flag; newRoot resets it to "" for each run.
 var manifestPath string
 
@@ -86,6 +90,7 @@ var windowsHome bool
 func Execute(args []string, out, errw io.Writer) int {
 	warnOut = errw
 	agentMode, ranCommand = wantsAgent(args), false
+	jsonRequested = slices.Contains(args, "--json")
 	root := newRoot(out)
 	root.SetArgs(args)
 	root.SetOut(out)
@@ -107,8 +112,13 @@ func Execute(args []string, out, errw io.Writer) int {
 }
 
 func newRoot(out0 io.Writer) *cobra.Command {
+	// Only a --json run in WSL can need the swap (homes.go); every other run
+	// keeps the real writer, so terminals render as before.
 	sw := &swapWriter{w: out0}
-	var out io.Writer = sw
+	var out io.Writer = out0
+	if jsonRequested && os.Getenv("WSL_DISTRO_NAME") != "" {
+		out = sw
+	}
 	windowsHome = false
 	var global, agent bool
 	root := &cobra.Command{

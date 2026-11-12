@@ -139,12 +139,18 @@ func snapshotShared(out io.Writer, _ string) []fileState {
 	return snapshot([]fileState{{path: loc.Manifest}, {path: loc.LockPath}})
 }
 
+// snapshot reads the files; it returns nil, so that nothing is reset later,
+// when one exists but cannot be read.
 func snapshot(fs []fileState) []fileState {
 	out := make([]fileState, len(fs))
 	for i, f := range fs {
 		out[i].path = f.path
-		if b, err := os.ReadFile(f.path); err == nil {
+		b, err := os.ReadFile(f.path)
+		switch {
+		case err == nil:
 			out[i].data = b
+		case !errors.Is(err, os.ErrNotExist):
+			return nil
 		}
 	}
 	return out
