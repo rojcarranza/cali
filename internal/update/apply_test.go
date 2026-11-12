@@ -726,3 +726,39 @@ func TestApplySameRepoMovesTreeAndKeepsNoCommit(t *testing.T) {
 		t.Fatalf("out = %q", out)
 	}
 }
+
+// Issue #62: update moves the pin of an on-demand skill that is not loaded,
+// and does not copy it into the skills folder.
+func TestApplyOnDemandNotLoadedMovesPinOnly(t *testing.T) {
+	f := setup(t, "x", map[string]string{"SKILL.md": skillMD("x", "")})
+	mp := filepath.Join(f.d.Cwd, "cali.yaml")
+	m, err := manifest.ReadWith(mp, source.Options{AllowFile: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := m.Skills["x"]
+	s.Load = manifest.LoadOnDemand
+	m.Skills["x"] = s
+	if err := manifest.WriteWith(mp, m, source.Options{AllowFile: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(f.local); err != nil { // not loaded
+		t.Fatal(err)
+	}
+	lp := filepath.Join(f.d.Cwd, "cali.lock")
+	before, _ := lock.Read(lp)
+	f.upstream(t, map[string]string{"more.md": "more\n"})
+	if _, err := f.apply(t, Options{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(f.local); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("update copied an on-demand skill into %s: %v", f.local, err)
+	}
+	after, _ := lock.Read(lp)
+	if after.Skills["x"].Tree == before.Skills["x"].Tree {
+		t.Fatal("the pin did not move")
+	}
+	if _, ok, err := store.Get(f.d.Dirs.Data, after.Skills["x"].Tree); err != nil || !ok {
+		t.Fatalf("new pristine copy not stored: ok=%v err=%v", ok, err)
+	}
+}

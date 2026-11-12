@@ -27,7 +27,15 @@ type Skill struct {
 	Ref      string   `yaml:"ref,omitempty"`
 	Targets  []string `yaml:"targets,omitempty"`
 	Requires []string `yaml:"requires,omitempty"`
+	Load     string   `yaml:"load,omitempty"` // "", "always" or "on-demand" (ADR 0011)
 }
+
+// LoadOnDemand is the Load value of a skill that sync pins and stores but does
+// not copy into the skills folders; cali load does (ADR 0011).
+const LoadOnDemand = "on-demand"
+
+// OnDemand reports whether the skill is loaded only on request.
+func (s Skill) OnDemand() bool { return s.Load == LoadOnDemand }
 
 // EffectiveRef is the ref sync, update and status use for s: its own ref,
 // else the @ref of its source spec (empty means the default branch).
@@ -144,6 +152,9 @@ func (m Manifest) validate(o source.Options) error {
 		}
 		if err := validTargets(s.Targets); err != nil {
 			return fmt.Errorf("skill %s: targets: %w", n, err)
+		}
+		if s.Load != "" && s.Load != "always" && s.Load != LoadOnDemand {
+			return fmt.Errorf("skill %s: load: unknown value %q (want always or on-demand)", n, s.Load)
 		}
 	}
 	return nil
@@ -283,6 +294,7 @@ func update(root *yaml.Node, m Manifest) error {
 		setScalar(entry, "ref", s.Ref, "!!str")
 		setList(entry, "targets", s.Targets, true)
 		setList(entry, "requires", s.Requires, true)
+		setScalar(entry, "load", s.Load, "!!str")
 	}
 	return nil
 }

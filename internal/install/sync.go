@@ -346,6 +346,9 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 		if !ok {
 			continue // base-lost or ref changed
 		}
+		if m.Skills[n].OnDemand() {
+			continue // pinned and stored; cali load copies it into the skills folders
+		}
 		fresh := slices.Contains(missing, n)
 		tgs := m.TargetsFor(n)
 		if len(tgs) == 0 && d.Targets != nil {

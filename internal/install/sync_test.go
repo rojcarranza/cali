@@ -634,3 +634,34 @@ func TestSyncPruneRespectsTarget(t *testing.T) {
 		t.Fatal("prune touched the claude target despite --target copilot")
 	}
 }
+
+// Issue #62: sync pins and stores an on-demand skill but copies nothing into
+// the skills folders; cali load does that later.
+func TestSyncOnDemandPinsAndStoresWithoutInstalling(t *testing.T) {
+	r := monorepo(t)
+	e := newEnv(t)
+	writeManifest(t, filepath.Join(e.project, "cali.yaml"), manifest.Manifest{Version: 1, Targets: []string{"claude"}, Skills: map[string]manifest.Skill{
+		"x": {Source: fileURL(r) + "//skills/x", Load: manifest.LoadOnDemand},
+	}})
+	rep, err := Sync(context.Background(), e.deps, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Actions) != 0 {
+		t.Fatalf("actions = %+v, want none", rep.Actions)
+	}
+	if _, err := os.Lstat(filepath.Join(e.project, ".claude", "skills", "x")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an on-demand skill was installed: %v", err)
+	}
+	l, err := lock.Read(filepath.Join(e.project, "cali.lock"))
+	if err != nil || l.Skills["x"].Tree == "" {
+		t.Fatalf("lock entry missing: %+v, %v", l.Skills["x"], err)
+	}
+	if _, ok, err := store.Get(e.deps.Dirs.Data, l.Skills["x"].Tree); err != nil || !ok {
+		t.Fatalf("pristine copy not stored: ok=%v err=%v", ok, err)
+	}
+	// Frozen sync accepts the resulting lock.
+	if _, err := Sync(context.Background(), e.deps, true); err != nil {
+		t.Fatalf("frozen sync: %v", err)
+	}
+}

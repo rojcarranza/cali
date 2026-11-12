@@ -402,3 +402,63 @@ func TestWriteHeaderChangeFallsBackToFullEncode(t *testing.T) {
 		t.Errorf("got:\n%s", got)
 	}
 }
+
+// Issue #62: a skill may be marked load: on-demand; absent means always.
+func TestLoadOnDemand(t *testing.T) {
+	p := writeFile(t, `version: 1
+targets: [claude]
+skills:
+  a:
+    source: github:o/r//skills/a
+  b:
+    source: github:o/r//skills/b
+    load: on-demand
+`)
+	m, err := Read(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Skills["a"].OnDemand() || !m.Skills["b"].OnDemand() {
+		t.Errorf("OnDemand: a=%v b=%v, want false and true", m.Skills["a"].OnDemand(), m.Skills["b"].OnDemand())
+	}
+	// A write keeps the field and leaves the other entry's lines alone.
+	out := filepath.Join(t.TempDir(), "out.yaml")
+	if err := Write(out, m); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Read(out)
+	if err != nil || !got.Skills["b"].OnDemand() {
+		t.Fatalf("round trip lost load: %+v, %v", got.Skills["b"], err)
+	}
+}
+
+func TestLoadRejectsUnknownValue(t *testing.T) {
+	_, err := Read(writeFile(t, "version: 1\ntargets: [claude]\nskills:\n  a:\n    source: github:o/r//skills/a\n    load: sometimes\n"))
+	if err == nil || !strings.Contains(err.Error(), "load") {
+		t.Fatalf("want an error naming load, got %v", err)
+	}
+}
+
+func TestWriteSetsAndClearsLoad(t *testing.T) {
+	p := writeFile(t, "version: 1\ntargets: [claude]\nskills:\n  a:\n    source: github:o/r//skills/a\n")
+	m, _ := Read(p)
+	s := m.Skills["a"]
+	s.Load = "on-demand"
+	m.Skills["a"] = s
+	if err := Write(p, m); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	if !strings.Contains(string(b), "    load: on-demand\n") {
+		t.Fatalf("load line missing:\n%s", b)
+	}
+	s.Load = ""
+	m.Skills["a"] = s
+	if err := Write(p, m); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(p)
+	if strings.Contains(string(b), "load") {
+		t.Fatalf("load line not removed:\n%s", b)
+	}
+}
