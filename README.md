@@ -101,6 +101,7 @@ export CALI_DEFAULT_SOURCE=github:rojcarranza/agent-skills
 | `cali add <source>` | Install skills and record them | `--skill`, `--target`, `--adopt` |
 | `cali update [source\|names]` | Dry run; `--apply` writes | `--skill`, `--keep-mine`, `--take-upstream`, `--resolve`, `--json`, `--target` |
 | `cali list` | Installed skills, and whether each is at its latest upstream version | `-a`, `--json`, `--offline`, `--target` |
+| `cali catalog` | Every skill in `cali.yaml` with its description, `load` mode and whether it is loaded now; reads only the lock and pristine store | `-a`, `--json` |
 | `cali import claude` | Write Claude plugin skills into `cali.yaml`, pinned | `--skill`, `--all`, `--claude-dir` |
 | `cali find <query>` | Search source repos | `--offline`, `--json` |
 | `cali show <name>` | One skill's source, commit, paths | `--json` |
