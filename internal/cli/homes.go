@@ -83,6 +83,7 @@ func wrapBothHomes(root *cobra.Command, out *swapWriter, global *bool, names ...
 			merged := map[string][]any{}
 			var firstErr error
 			var afterFirst []fileState
+			sawJSON := false
 			for i, h := range homes {
 				if i == 1 {
 					afterFirst = snapshot(shared)
@@ -96,21 +97,26 @@ func wrapBothHomes(root *cobra.Command, out *swapWriter, global *bool, names ...
 					out.w = &buf
 					err = orig(cmd, args)
 					out.w = saved
-					if jerr := mergeJSON(&buf, h.Label, merged); jerr != nil && err == nil {
+					if t := bytes.TrimSpace(buf.Bytes()); len(t) > 0 && t[0] != '{' { // such as update --apply: text, not JSON
+						_, _ = fmt.Fprintf(out, "== %s home: %s ==\n%s", h.Label, h.Dir, buf.String())
+					} else if jerr := mergeJSON(&buf, h.Label, merged); jerr != nil && err == nil {
 						err = jerr
+						sawJSON = true
+					} else if len(t) > 0 {
+						sawJSON = true
 					}
 				} else {
 					_, _ = fmt.Fprintf(out, "== %s home: %s ==\n", h.Label, h.Dir)
 					err = orig(cmd, args)
 				}
-				if err != nil && (firstErr == nil || errors.Is(firstErr, install.ErrSkipped)) {
+				if err != nil && (firstErr == nil || isSoft(firstErr) && !isSoft(err)) {
 					firstErr = err
 				}
 			}
 			if afterFirst != nil {
 				restore(afterFirst)
 			}
-			if jsonOut {
+			if jsonOut && sawJSON {
 				if err := render.WriteJSON(out, merged); err != nil && firstErr == nil {
 					firstErr = err
 				}
@@ -212,4 +218,10 @@ func unwrap(w io.Writer) io.Writer {
 		return s.w
 	}
 	return w
+}
+
+// isSoft is an error that only says the work found something to report, which
+// a real failure of another pass outranks.
+func isSoft(err error) bool {
+	return errors.Is(err, install.ErrSkipped) || errors.Is(err, errFindings)
 }

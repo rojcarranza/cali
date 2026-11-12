@@ -47,13 +47,9 @@ func newSetupCmd(out io.Writer) *cobra.Command {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: no Windows home saved, loads go to %s only: %v\n", d.Dirs.Home, werr)
 				return nil
 			}
-			changed, err := dirs.SaveWindowsHome(d.Dirs.Data, w)
-			if err != nil {
-				return err
-			}
-			if changed {
-				_, _ = fmt.Fprintf(out, "saved your Windows home %s\n", w)
-				// Give the Windows home what the WSL home has, the cali skill included.
+			// Give the Windows home what the WSL home has, the cali skill included,
+			// and save it only after that worked, so a rerun tries again.
+			if res.SourceAdded || res.SelfInstalled || dirs.SavedWindowsHome(d.Dirs.Data) != w {
 				homeOverride = w
 				defer func() { homeOverride = "" }()
 				d2, err := deps(out)
@@ -64,6 +60,11 @@ func newSetupCmd(out io.Writer) *cobra.Command {
 				if _, err := install.Sync(cmd.Context(), d2, false); err != nil {
 					return err
 				}
+			}
+			if changed, err := dirs.SaveWindowsHome(d.Dirs.Data, w); err != nil {
+				return err
+			} else if changed {
+				_, _ = fmt.Fprintf(out, "saved your Windows home %s\n", w)
 			}
 			_, _ = fmt.Fprintf(out, "loads go to %s (Copilot CLI, Claude Code) and %s (VS Code, JetBrains)\n", d.Dirs.Home, w)
 			return nil
