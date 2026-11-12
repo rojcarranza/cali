@@ -125,6 +125,7 @@ func newRoot(out io.Writer) *cobra.Command {
 	add.Flags().BoolVar(&req.Adopt, "adopt", false, "take over an existing folder that is not managed by Cali, as is")
 	root.AddCommand(add, newListCmd(out, &global), newShowCmd(out, &global), newStatusCmd(out, &global),
 		newSyncCmd(out, &global), newRemoveCmd(out, &global), newFindCmd(out, &global), newUpdateCmd(out, &global), newImportCmd(out, &global), newDoctorCmd(out, &global), newCatalogCmd(out, &global))
+	root.AddCommand(newLoadCmds(out, &global)...)
 	return root
 }
 

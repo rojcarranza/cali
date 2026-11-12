@@ -95,3 +95,40 @@ func TestCatalogEmptyIsAnEmptyList(t *testing.T) {
 		t.Fatalf("got %+v err=%v out=%q", got, err, out)
 	}
 }
+
+// Issue #64: the whole loop an agent runs: catalog, load, read the path, unload.
+func TestLoadAndUnloadCommands(t *testing.T) {
+	repoURL, project := setup(t)
+	if code, _, errs := run("add", repoURL+"//skills/x", "--target", "claude"); code != 0 {
+		t.Fatalf("add: %d %q", code, errs)
+	}
+	mp := filepath.Join(project, "cali.yaml")
+	b, _ := os.ReadFile(mp)
+	if err := os.WriteFile(mp, []byte(strings.Replace(string(b), "    source:", "    load: on-demand\n    source:", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(project, ".claude", "skills", "x")
+
+	if code, out, errs := run("unload", "x"); code != 0 || !strings.Contains(out, "unloaded x (claude)") {
+		t.Fatalf("unload: %d out=%q err=%q", code, out, errs)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("folder still there: %v", err)
+	}
+	if code, out, errs := run("catalog", "--json"); code != 0 || !strings.Contains(out, `"loaded": false`) {
+		t.Fatalf("catalog: %d out=%q err=%q", code, out, errs)
+	}
+	code, out, errs := run("load", "x")
+	if code != 0 || !strings.Contains(out, "loaded x (claude): "+dir) {
+		t.Fatalf("load: %d out=%q err=%q", code, out, errs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := run("load", "nope"); code != 1 || !strings.Contains(errs, "nope") {
+		t.Fatalf("load nope: %d err=%q", code, errs)
+	}
+	if code, _, _ := run("load"); code == 0 {
+		t.Fatal("load with no name must fail")
+	}
+}
