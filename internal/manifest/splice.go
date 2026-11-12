@@ -173,7 +173,7 @@ func encodeEntry(key, val *yaml.Node, indent, nl string) []string {
 }
 
 func sameSkill(a, b Skill) bool {
-	return a.Source == b.Source && a.Ref == b.Ref && slices.Equal(a.Targets, b.Targets) && slices.Equal(a.Requires, b.Requires)
+	return a.Source == b.Source && a.Ref == b.Ref && a.Load == b.Load && slices.Equal(a.Targets, b.Targets) && slices.Equal(a.Requires, b.Requires)
 }
 
 func sameManifest(a, b Manifest) bool {

@@ -215,6 +215,8 @@ func Plan(ctx context.Context, d install.Deps, o Options) (Proposal, error) {
 			tp := TargetPlan{Target: tg, Dir: filepath.Join(dir, n)}
 			fi, err := os.Lstat(tp.Dir)
 			switch {
+			case errors.Is(err, os.ErrNotExist) && s.OnDemand():
+				continue // not loaded: only the pin moves; cali load copies it later
 			case errors.Is(err, os.ErrNotExist):
 				tp.Missing = true
 			case err != nil:

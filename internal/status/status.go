@@ -38,6 +38,7 @@ const (
 	Unlocked  State = "unlocked"
 	Unmanaged State = "unmanaged"
 	Shadowed  State = "shadowed"
+	OnDemand  State = "on-demand" // load: on-demand and not loaded now (ADR 0011)
 )
 
 // Row is the status of one skill in one target.
@@ -99,6 +100,8 @@ func Compute(ctx context.Context, in Input) ([]Row, []deps.Warning, error) {
 			switch {
 			case odd != "":
 				r.States, r.Detail = append(r.States, Modified), odd
+			case !present && sk.OnDemand():
+				r.States = append(r.States, OnDemand)
 			case !present:
 				r.States = append(r.States, Missing)
 			case !locked:

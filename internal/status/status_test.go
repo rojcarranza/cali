@@ -362,3 +362,29 @@ func TestStatusUnreadableManagedFolderIsARow(t *testing.T) {
 		}
 	}
 }
+
+// Issue #62: an on-demand skill that is not loaded is not "missing"; once
+// loaded it is checked like any other skill.
+func TestStatusOnDemandNotLoaded(t *testing.T) {
+	in, _, _ := fixture(t)
+	if err := os.RemoveAll(filepath.Join(in.Root, ".claude", "skills", "x")); err != nil {
+		t.Fatal(err)
+	}
+	s := in.Manifest.Skills["x"]
+	s.Load = manifest.LoadOnDemand
+	in.Manifest.Skills["x"] = s
+	rows, _ := compute(t, in)
+	want(t, states(t, rows, "x", "claude"), OnDemand)
+}
+
+func TestStatusOnDemandLoadedIsChecked(t *testing.T) {
+	in, _, _ := fixture(t)
+	s := in.Manifest.Skills["x"]
+	s.Load = manifest.LoadOnDemand
+	in.Manifest.Skills["x"] = s
+	if err := os.WriteFile(filepath.Join(in.Root, ".claude", "skills", "x", "SKILL.md"), []byte("---\nname: x\ndescription: D.\n---\nedited\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := compute(t, in)
+	want(t, states(t, rows, "x", "claude"), Modified)
+}
