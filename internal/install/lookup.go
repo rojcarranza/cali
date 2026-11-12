@@ -152,7 +152,7 @@ func lookupSkill(ctx context.Context, d Deps, m manifest.Manifest, name string) 
 	}
 	froms := make([]string, len(found))
 	for i, c := range found {
-		froms[i] = render.Sanitize(c.skill.Source)
+		froms[i] = render.Sanitize(c.from)
 	}
 	return candidate{}, nil, fmt.Errorf("%s is in several places: %s; pick one with --from <source>", render.Sanitize(name), strings.Join(froms, ", "))
 }

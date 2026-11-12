@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -80,6 +81,9 @@ func fakeWSL(t *testing.T, winHome string) {
 
 // In WSL after setup, -g commands cover both homes and JSON rows name the home.
 func TestWSLCommandsCoverBothHomes(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the both-homes mode is for WSL, which is Linux")
+	}
 	repoURL, _ := setup(t)
 	win := filepath.Join(t.TempDir(), "Users", "me")
 	if err := os.MkdirAll(win, 0o755); err != nil {

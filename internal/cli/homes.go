@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -52,7 +53,7 @@ func wslHomes(global bool) []home {
 // answers are joined and each row gets a "home" field.
 func wrapBothHomes(root *cobra.Command, out *swapWriter, global *bool, names ...string) {
 	for _, c := range root.Commands() {
-		if !contains(names, c.Name()) {
+		if !slices.Contains(names, c.Name()) {
 			continue
 		}
 		orig := c.RunE
@@ -73,7 +74,7 @@ func wrapBothHomes(root *cobra.Command, out *swapWriter, global *bool, names ...
 			// end as the first pass left them. Idempotent commands need no reset.
 			var shared []fileState
 			if c.Name() == "sync" || c.Name() == "update" || c.Name() == "remove" {
-				shared = snapshotShared(out, c.Name())
+				shared = snapshotShared(out)
 			}
 			jsonOut := false
 			if f := cmd.Flags().Lookup("json"); f != nil && f.Value.String() == "true" {
@@ -126,7 +127,7 @@ type fileState struct {
 }
 
 // snapshotShared records the global manifest and lock as they are now.
-func snapshotShared(out io.Writer, _ string) []fileState {
+func snapshotShared(out io.Writer) []fileState {
 	d, err := deps(out)
 	if err != nil {
 		return nil
@@ -165,15 +166,6 @@ func restore(fs []fileState) {
 			_ = os.WriteFile(f.path, f.data, 0o644)
 		}
 	}
-}
-
-func contains(l []string, s string) bool {
-	for _, x := range l {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // mergeJSON adds the arrays of one pass's JSON answer to merged, marking each
