@@ -76,7 +76,7 @@ cali sync --prune  # also delete installed skills you just dropped from cali.yam
 
 `cali sync -g` in a project is short for `cali sync -g --manifest cali.yaml`. Only `sync` makes that switch, so pass `--manifest cali.yaml` to later `-g` commands on those skills, for example `cali update -g --manifest cali.yaml --apply`.
 
-**On-demand skills.** Add `load: on-demand` to a skill in `cali.yaml` and `sync` pins it and stores its pristine copy but does not copy it into the skills folders, so its description stays out of every chat. `update` still moves its pin, and `status` shows it as `on-demand` until it is loaded. `cali catalog` lists what is available, `cali load <name>` copies the pinned skill into the skills folders and prints the paths, and `cali unload <name>` removes it again unless you edited it (ADR 0011).
+**On-demand skills.** Add `load: on-demand` to a skill in `cali.yaml` and `sync` pins it and stores its pristine copy but does not copy it into the skills folders, so its description stays out of every chat. `update` still moves its pin, and `status` shows it as `on-demand` until it is loaded. `cali catalog` lists what is available, `cali load <name>` copies the pinned skill into the skills folders and prints the paths, and `cali unload <name>` removes it again unless you edited it (ADR 0011). The `cali` skill in `skills/cali` ties these together as `/cali <what you want to do>`: the agent reads the catalog, loads the skills that fit, and uses them. Keep `cali` itself always installed.
 
 **Default global manifest.** To make plain `-g` commands (`list -g`, `find`, `show`, `status -g`, `update -g`, `remove -g`) use that manifest, set its absolute path once in your shell profile:
 
