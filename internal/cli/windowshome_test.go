@@ -89,9 +89,11 @@ func dropWindowsPath(t *testing.T) {
 	t.Helper()
 	var keep []string
 	for _, e := range filepath.SplitList(os.Getenv("PATH")) {
-		if !strings.Contains(e, "/Users/") {
-			keep = append(keep, e)
+		parts := strings.Split(e, "/")
+		if (len(parts) > 3 && parts[2] == "Users") || (len(parts) > 4 && parts[3] == "Users") {
+			continue
 		}
+		keep = append(keep, e)
 	}
 	t.Setenv("PATH", strings.Join(keep, string(os.PathListSeparator)))
 }
