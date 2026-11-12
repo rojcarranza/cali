@@ -76,7 +76,7 @@ cali sync --prune  # also delete installed skills you just dropped from cali.yam
 
 `cali sync -g` in a project is short for `cali sync -g --manifest cali.yaml`. Only `sync` makes that switch, so pass `--manifest cali.yaml` to later `-g` commands on those skills, for example `cali update -g --manifest cali.yaml --apply`.
 
-**On-demand skills.** Add `load: on-demand` to a skill in `cali.yaml` and `sync` pins it and stores its pristine copy but does not copy it into the skills folders, so its description stays out of every chat. `update` still moves its pin, and `status` shows it as `on-demand` until it is loaded. Loading it is the next step of the orchestrator work (ADR 0011).
+**On-demand skills.** Add `load: on-demand` to a skill in `cali.yaml` and `sync` pins it and stores its pristine copy but does not copy it into the skills folders, so its description stays out of every chat. `update` still moves its pin, and `status` shows it as `on-demand` until it is loaded. `cali catalog` lists what is available, `cali load <name>` copies the pinned skill into the skills folders and prints the paths, and `cali unload <name>` removes it again unless you edited it (ADR 0011).
 
 **Default global manifest.** To make plain `-g` commands (`list -g`, `find`, `show`, `status -g`, `update -g`, `remove -g`) use that manifest, set its absolute path once in your shell profile:
 
@@ -102,6 +102,8 @@ export CALI_DEFAULT_SOURCE=github:rojcarranza/agent-skills
 | `cali update [source\|names]` | Dry run; `--apply` writes | `--skill`, `--keep-mine`, `--take-upstream`, `--resolve`, `--json`, `--target` |
 | `cali list` | Installed skills, and whether each is at its latest upstream version | `-a`, `--json`, `--offline`, `--target` |
 | `cali catalog` | Every skill in `cali.yaml` with its description, `load` mode and whether it is loaded now; reads only the lock and pristine store | `-a`, `--json` |
+| `cali load <name>...` | Copy skills from cali's store into the skills folders and print the paths; a folder that differs is kept | `--target` |
+| `cali unload <name>...` | Remove loaded `load: on-demand` skills; an edited folder is kept | `--target` |
 | `cali import claude` | Write Claude plugin skills into `cali.yaml`, pinned | `--skill`, `--all`, `--claude-dir` |
 | `cali find <query>` | Search source repos | `--offline`, `--json` |
 | `cali show <name>` | One skill's source, commit, paths | `--json` |
