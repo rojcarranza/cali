@@ -68,13 +68,25 @@ func wrapBothHomes(root *cobra.Command, out *swapWriter, global *bool, names ...
 				return orig(cmd, args)
 			}
 			defer func() { homeOverride = "" }()
+			// Each pass starts from the same cali.yaml and cali.lock, so that
+			// remove, update and sync --prune act on both homes; the files
+			// end as the first pass left them. Idempotent commands need no reset.
+			var shared []fileState
+			if c.Name() == "sync" || c.Name() == "update" || c.Name() == "remove" {
+				shared = snapshotShared(out, c.Name())
+			}
 			jsonOut := false
 			if f := cmd.Flags().Lookup("json"); f != nil && f.Value.String() == "true" {
 				jsonOut = true
 			}
 			merged := map[string][]any{}
 			var firstErr error
-			for _, h := range homes {
+			var afterFirst []fileState
+			for i, h := range homes {
+				if i == 1 {
+					afterFirst = snapshot(shared)
+					restore(shared)
+				}
 				homeOverride = h.Dir
 				var err error
 				if jsonOut {
@@ -94,12 +106,57 @@ func wrapBothHomes(root *cobra.Command, out *swapWriter, global *bool, names ...
 					firstErr = err
 				}
 			}
+			if afterFirst != nil {
+				restore(afterFirst)
+			}
 			if jsonOut {
 				if err := render.WriteJSON(out, merged); err != nil && firstErr == nil {
 					firstErr = err
 				}
 			}
 			return firstErr
+		}
+	}
+}
+
+// fileState is a file's content at some moment; data is nil when it did not exist.
+type fileState struct {
+	path string
+	data []byte
+}
+
+// snapshotShared records the global manifest and lock as they are now.
+func snapshotShared(out io.Writer, _ string) []fileState {
+	d, err := deps(out)
+	if err != nil {
+		return nil
+	}
+	d.Global = true
+	loc, err := install.Locate(d, true)
+	if err != nil {
+		return nil
+	}
+	return snapshot([]fileState{{path: loc.Manifest}, {path: loc.LockPath}})
+}
+
+func snapshot(fs []fileState) []fileState {
+	out := make([]fileState, len(fs))
+	for i, f := range fs {
+		out[i].path = f.path
+		if b, err := os.ReadFile(f.path); err == nil {
+			out[i].data = b
+		}
+	}
+	return out
+}
+
+// restore writes the recorded content back, or removes a file that was absent.
+func restore(fs []fileState) {
+	for _, f := range fs {
+		if f.data == nil {
+			_ = os.Remove(f.path)
+		} else {
+			_ = os.WriteFile(f.path, f.data, 0o644)
 		}
 	}
 }

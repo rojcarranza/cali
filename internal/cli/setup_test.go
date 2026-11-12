@@ -123,6 +123,20 @@ func TestWSLCommandsCoverBothHomes(t *testing.T) {
 	if !seen["wsl"] || !seen["windows"] {
 		t.Fatalf("rows name %v:\n%s", seen, out)
 	}
+	if code, _, errs := run("remove", "-g", "x"); code != 0 {
+		t.Fatalf("remove: %d %s", code, errs)
+	}
+	for _, h := range []string{home, win} {
+		if _, err := os.Stat(filepath.Join(h, ".claude", "skills", "x")); !os.IsNotExist(err) {
+			t.Errorf("remove left it in %s", h)
+		}
+	}
+	if strings.Contains(string(mustRead(t, filepath.Join(os.Getenv("CALI_CONFIG_DIR"), "cali.yaml"))), "on-demand") {
+		t.Error("remove kept the record")
+	}
+	if code, _, errs := run("load", "x"); code != 0 {
+		t.Fatalf("reload: %d %s", code, errs)
+	}
 	if code, _, errs := run("unload", "-g", "x"); code != 0 {
 		t.Fatalf("unload: %d %s", code, errs)
 	}
@@ -174,4 +188,3 @@ func TestBuildVersion(t *testing.T) {
 		t.Errorf("none: %q", got)
 	}
 }
-
