@@ -54,6 +54,10 @@ type Deps struct {
 	// GlobalConfig returns the global config dir on first use of the global
 	// scope (ADR 0009's WSL fallback); nil means Dirs.Config.
 	GlobalConfig func() string
+	// From is --from: the one skills repo Load looks a new skill up in, instead of the sources in cali.yaml.
+	From string
+	// Warn receives warnings, such as a skills repo that could not be read; nil discards them.
+	Warn io.Writer
 }
 
 // AddRequest is one `cali add` invocation.

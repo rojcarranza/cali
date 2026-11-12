@@ -76,6 +76,8 @@ cali sync --prune  # also delete installed skills you just dropped from cali.yam
 
 `cali sync -g` in a project is short for `cali sync -g --manifest cali.yaml`. Only `sync` makes that switch, so pass `--manifest cali.yaml` to later `-g` commands on those skills, for example `cali update -g --manifest cali.yaml --apply`.
 
+**Load any skill from your skills repos.** Run `cali setup github:owner/skills` once per computer. Then `cali load <name>` from any folder finds the skill in that repo (its skill folders first, then the list in its own `cali.yaml`), records it as `load: on-demand` with a lock pin in your global `cali.yaml` and `cali.lock`, and copies it in. A project whose `cali.yaml` names the skill keeps using the project. A name in two repos stops and asks for `--from <repo>`; a name in none exits 1 and suggests `cali find`. In WSL, `setup` saves your Windows home and `-g` commands cover both homes, with a `home` field on JSON rows (ADR 0013).
+
 **On-demand skills.** Add `load: on-demand` to a skill in `cali.yaml` and `sync` pins it and stores its pristine copy but does not copy it into the skills folders, so its description stays out of every chat. `update` still moves its pin, and `status` shows it as `on-demand` until it is loaded. `cali catalog` lists what is available, `cali load <name>` copies the pinned skill into the skills folders and prints the paths, and `cali unload <name>` removes it again unless you edited it (ADR 0011). The `cali` skill in `skills/cali` ties these together as `/cali <what you want to do>`: the agent reads the catalog, loads the skills that fit, and uses them. Keep `cali` itself always installed.
 
 **MCP.** `cali mcp` runs an MCP server on stdio with two tools, `search_skills` and `load_skill`, over the same catalog and load code (ADR 0012). Register the command `cali mcp` (add `-g` for global skills) in your agent app's MCP settings; each app has its own. Where an employer blocks MCP, `/cali` and the CLI do the same job.
@@ -105,7 +107,8 @@ export CALI_DEFAULT_SOURCE=github:rojcarranza/agent-skills
 | `cali list` | Installed skills, and whether each is at its latest upstream version | `-a`, `--json`, `--offline`, `--target` |
 | `cali catalog` | Every skill in `cali.yaml` with its description, `load` mode and whether it is loaded now; reads only the lock and pristine store | `-a`, `--json` |
 | `cali mcp` | Serve `search_skills` and `load_skill` to an agent over MCP on stdio | `--target` |
-| `cali load <name>...` | Copy skills from cali's store into the skills folders and print the paths; a folder that differs is kept | `--target` |
+| `cali setup <repo>` | Add a skills repo to `sources`, install the `cali` skill, save the Windows home in WSL; safe to rerun | |
+| `cali load <name>...` | Copy skills into the skills folders and print the paths, looking a new name up in your skills repos and recording it; a folder that differs is kept | `--target`, `--from` |
 | `cali unload <name>...` | Remove loaded `load: on-demand` skills; an edited folder is kept | `--target` |
 | `cali import claude` | Write Claude plugin skills into `cali.yaml`, pinned | `--skill`, `--all`, `--claude-dir` |
 | `cali find <query>` | Search source repos | `--offline`, `--json` |

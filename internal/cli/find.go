@@ -150,7 +150,7 @@ func newFindCmd(out io.Writer, global *bool) *cobra.Command {
 // loaderStyle picks the loader for msg on w; ok is false when w is not a
 // terminal or is too narrow for the loader's line.
 func loaderStyle(w io.Writer, msg string) (loader.Style, bool) {
-	f, ok := w.(*os.File)
+	f, ok := unwrap(w).(*os.File)
 	if !ok || !isTTY(w) {
 		return loader.Snowdrift, false
 	}

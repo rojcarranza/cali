@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -107,6 +108,9 @@ func ReadWith(path string, o source.Options) (Manifest, error) {
 		if errors.Is(err, io.EOF) {
 			return Manifest{}, fmt.Errorf("parse manifest %s: file is empty", path)
 		}
+		if fields := unknownFields(err); len(fields) > 0 {
+			return Manifest{}, &UnknownFieldError{Path: path, Fields: fields}
+		}
 		return Manifest{}, fmt.Errorf("parse manifest %s: %w", path, err)
 	}
 	if err := m.validate(o); err != nil {
@@ -116,6 +120,37 @@ func ReadWith(path string, o source.Options) (Manifest, error) {
 		m.Skills = map[string]Skill{}
 	}
 	return m, nil
+}
+
+// UnknownFieldError is returned by Read when cali.yaml has a field this cali
+// does not know, most likely written by a newer cali. The cli adds the cali
+// version and the update command.
+type UnknownFieldError struct {
+	Path   string
+	Fields []string // field names with their line, such as "colour (line 5)"
+}
+
+func (e *UnknownFieldError) Error() string {
+	return fmt.Sprintf("manifest %s has a field this cali does not know: %s", e.Path, strings.Join(e.Fields, ", "))
+}
+
+var unknownFieldRe = regexp.MustCompile(`line (\d+): field (\S+) not found in type`)
+
+// unknownFields lists the unknown fields a strict decode reported.
+func unknownFields(err error) []string {
+	var te *yaml.TypeError
+	if !errors.As(err, &te) {
+		return nil
+	}
+	var out []string
+	for _, msg := range te.Errors {
+		if m := unknownFieldRe.FindStringSubmatch(msg); m != nil {
+			out = append(out, fmt.Sprintf("%s (line %s)", m[2], m[1]))
+		} else {
+			return nil // another kind of error: report it as it is
+		}
+	}
+	return out
 }
 
 func (m Manifest) validate(o source.Options) error {
