@@ -201,9 +201,8 @@ func pathIsDir(p string) bool {
 func windowsProfile() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "cmd.exe", "/c", "echo %USERPROFILE%")
-	cmd.Dir = "/mnt/c" // cmd.exe warns about UNC paths when started elsewhere
-	out, err := cmd.Output()
+	// cmd.exe warns about UNC paths when started elsewhere than /mnt/c.
+	out, err := interopOutput(ctx, "/mnt/c", "cmd.exe", "/c", "echo %USERPROFILE%")
 	if err != nil {
 		return ""
 	}
@@ -211,13 +210,23 @@ func windowsProfile() string {
 	if win == "" || strings.Contains(win, "%") {
 		return ""
 	}
-	if b, err := exec.CommandContext(ctx, "wslpath", "-u", win).Output(); err == nil {
+	if b, err := interopOutput(ctx, "", "wslpath", "-u", win); err == nil {
 		return strings.TrimSpace(string(b))
 	}
 	if len(win) > 2 && win[1] == ':' {
 		return "/mnt/" + strings.ToLower(win[:1]) + strings.ReplaceAll(win[2:], `\`, "/")
 	}
 	return ""
+}
+
+// interopOutput runs an interop command bounded by ctx. WaitDelay closes the
+// output pipe soon after the kill, so a child that inherited stdout cannot keep
+// Output waiting past the deadline.
+func interopOutput(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.WaitDelay = 500 * time.Millisecond
+	return cmd.Output()
 }
 
 func pathExists(p string) bool {

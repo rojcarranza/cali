@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rojcarranza/cali/internal/dirs"
 )
@@ -131,5 +133,21 @@ func TestDoctorWindowsHome(t *testing.T) {
 	code, out, errs := run("doctor", "-g", "--windows-home")
 	if code != 0 || !strings.Contains(out, filepath.Join(winHome, ".copilot", "skills")+" (personal): 1 skills") || strings.Contains(out, "(project): 1") || !strings.Contains(out, "(no project)") {
 		t.Fatalf("doctor: code=%d out=%q err=%q", code, out, errs)
+	}
+}
+
+// A hung interop command whose child keeps stdout open must not outlive the
+// deadline: the fallback has to start within about the timeout, not when the
+// child exits.
+func TestInteropOutputBoundedWhenChildHoldsStdout(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := interopOutput(ctx, t.TempDir(), "sh", "-c", "sleep 30; echo late")
+	if err == nil {
+		t.Fatal("hung command: want an error, got none")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("hung command returned after %v, want about the 200ms deadline", d)
 	}
 }
