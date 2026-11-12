@@ -80,7 +80,7 @@ var windowsSystemProfiles = map[string]bool{"public": true, "default": true, "de
 // WindowsHome returns the Windows home that global installs target from WSL
 // (ADR 0010), the first of: $CALI_WINDOWS_HOME; Windows' %USERPROFILE% (FS.Profile,
 // via cmd.exe interop); the one Users folder named in PATH; the one directory
-// under the Users folders named like the signed-in user ($USER); the only directory
+// under the Users folders named like the signed-in user ($USER, else $LOGNAME); the only directory
 // under the Users folders. Only directories count, never files such as desktop.ini. When none decides, it returns an
 // error listing the folders found and naming CALI_WINDOWS_HOME.
 func WindowsHome(env func(string) string, fs FS) (string, error) {
