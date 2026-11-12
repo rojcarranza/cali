@@ -50,15 +50,8 @@ func newSyncCmd(out io.Writer, global *bool) *cobra.Command {
 			d.Targets = only
 			d.Global = *global
 			d.Prune = prune
-			// -g in a project installs the project's cali.yaml into your home folder.
-			if *global && d.Manifest == "" {
-				if p, err := install.Locate(d, false); err == nil {
-					if ok, err := exists(p.Manifest); err != nil {
-						return err
-					} else if ok {
-						d.Manifest = p.Manifest
-					}
-				}
+			if err := useProjectManifestForGlobal(&d, *global); err != nil {
+				return err
 			}
 			loc, err := install.Locate(d, *global)
 			if err != nil {
@@ -83,6 +76,26 @@ func newSyncCmd(out io.Writer, global *bool) *cobra.Command {
 	cmd.Flags().BoolVar(&frozen, "frozen", false, "fail instead of changing cali.lock")
 	cmd.Flags().BoolVar(&prune, "prune", false, "delete installed skills no longer in cali.yaml (unmodified ones only, after a backup)")
 	return cmd
+}
+
+// useProjectManifestForGlobal makes sync -g in a project install the project's
+// cali.yaml into your home folder. homes.go snapshots the same files.
+func useProjectManifestForGlobal(d *install.Deps, global bool) error {
+	if !global || d.Manifest != "" {
+		return nil
+	}
+	p, err := install.Locate(*d, false)
+	if err != nil {
+		return nil
+	}
+	ok, err := exists(p.Manifest)
+	if err != nil {
+		return err
+	}
+	if ok {
+		d.Manifest = p.Manifest
+	}
+	return nil
 }
 
 // firstRun handles sync with no cali.yaml: on a terminal it offers to install

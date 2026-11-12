@@ -192,3 +192,47 @@ func TestBuildVersion(t *testing.T) {
 		t.Errorf("none: %q", got)
 	}
 }
+
+// sync -g --prune in a project uses the project's cali.yaml and lock, and
+// prunes both homes.
+func TestWSLPruneInProjectCoversBothHomes(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the both-homes mode is for WSL, which is Linux")
+	}
+	repoURL, project := setup(t)
+	win := filepath.Join(t.TempDir(), "Users", "me")
+	if err := os.MkdirAll(win, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fakeWSL(t, win)
+	old := selfSkillSpec
+	selfSkillSpec = ""
+	t.Cleanup(func() { selfSkillSpec = old })
+	if code, out, errs := run("setup", repoURL); code != 0 {
+		t.Fatalf("setup: %d %q %q", code, out, errs)
+	}
+	pm := filepath.Join(project, "cali.yaml")
+	if err := os.WriteFile(pm, []byte("version: 1\ntargets: [claude]\nskills:\n  x:\n    source: "+repoURL+"//skills/x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := run("sync", "-g"); code != 0 {
+		t.Fatalf("sync: %d %q %q", code, out, errs)
+	}
+	home := os.Getenv("HOME")
+	for _, h := range []string{home, win} {
+		if _, err := os.Stat(filepath.Join(h, ".claude", "skills", "x")); err != nil {
+			t.Fatalf("not synced to %s: %v", h, err)
+		}
+	}
+	if err := os.WriteFile(pm, []byte("version: 1\ntargets: [claude]\nskills: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := run("sync", "-g", "--prune"); code != 0 {
+		t.Fatalf("prune: %d %q %q", code, out, errs)
+	}
+	for _, h := range []string{home, win} {
+		if _, err := os.Stat(filepath.Join(h, ".claude", "skills", "x")); !os.IsNotExist(err) {
+			t.Errorf("prune left x in %s", h)
+		}
+	}
+}

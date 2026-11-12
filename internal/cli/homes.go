@@ -74,7 +74,7 @@ func wrapBothHomes(root *cobra.Command, out *swapWriter, global *bool, names ...
 			// end as the first pass left them. Idempotent commands need no reset.
 			var shared []fileState
 			if c.Name() == "sync" || c.Name() == "update" || c.Name() == "remove" {
-				shared = snapshotShared(out)
+				shared = snapshotShared(out, c.Name() == "sync")
 			}
 			jsonOut := false
 			if f := cmd.Flags().Lookup("json"); f != nil && f.Value.String() == "true" {
@@ -127,12 +127,15 @@ type fileState struct {
 }
 
 // snapshotShared records the global manifest and lock as they are now.
-func snapshotShared(out io.Writer) []fileState {
+func snapshotShared(out io.Writer, isSync bool) []fileState {
 	d, err := deps(out)
 	if err != nil {
 		return nil
 	}
 	d.Global = true
+	if isSync && useProjectManifestForGlobal(&d, true) != nil {
+		return nil
+	}
 	loc, err := install.Locate(d, true)
 	if err != nil {
 		return nil
