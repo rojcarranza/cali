@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -31,7 +32,7 @@ var allowFileScheme = false
 var warnOut io.Writer = os.Stderr
 
 // dirsFS is what dirs asks the file system. Tests replace it.
-var dirsFS = dirs.FS{Exists: pathExists, Glob: filepath.Glob}
+var dirsFS = dirs.FS{Exists: pathExists, Glob: filepath.Glob, IsDir: pathIsDir, Profile: windowsProfile}
 
 // manifestPath is the persistent --manifest flag; newRoot resets it to "" for each run.
 var manifestPath string
@@ -187,6 +188,45 @@ var ghToken = func() (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(string(b)), nil
+}
+
+func pathIsDir(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
+}
+
+// windowsProfile asks Windows for %USERPROFILE% through WSL interop and maps it
+// to a WSL path. It returns "" when interop is off, cmd.exe is missing or it
+// does not answer within a few seconds.
+func windowsProfile() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	// cmd.exe warns about UNC paths when started elsewhere than /mnt/c.
+	out, err := interopOutput(ctx, "/mnt/c", "cmd.exe", "/c", "echo %USERPROFILE%")
+	if err != nil {
+		return ""
+	}
+	win := strings.TrimSpace(string(out))
+	if win == "" || strings.Contains(win, "%") {
+		return ""
+	}
+	if b, err := interopOutput(ctx, "", "wslpath", "-u", win); err == nil {
+		return strings.TrimSpace(string(b))
+	}
+	if len(win) > 2 && win[1] == ':' {
+		return "/mnt/" + strings.ToLower(win[:1]) + strings.ReplaceAll(win[2:], `\`, "/")
+	}
+	return ""
+}
+
+// interopOutput runs an interop command bounded by ctx. WaitDelay closes the
+// output pipe soon after the kill, so a child that inherited stdout cannot keep
+// Output waiting past the deadline.
+func interopOutput(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.WaitDelay = 500 * time.Millisecond
+	return cmd.Output()
 }
 
 func pathExists(p string) bool {

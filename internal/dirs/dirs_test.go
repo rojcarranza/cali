@@ -178,30 +178,102 @@ func TestResolveWindowsIgnoresXDG(t *testing.T) {
 	}
 }
 
-// SCR-14 piece 4: WindowsHome picks the Windows profile cali installs into from WSL.
+// CALI-14 piece 1: WindowsHome picks the signed-in user's Windows profile, not
+// whichever folder sits under Users. The listing is VDI-shaped: system folders,
+// a file, other people's profiles and the signed-in user's.
 func TestWindowsHome(t *testing.T) {
-	glob := func(m ...string) FS {
-		return FS{Glob: func(p string) ([]string, error) {
-			if p == "/mnt/*/Users/*" {
-				return m, nil
+	dirsOnly := map[string]bool{}
+	listing := []string{
+		"/mnt/c/Users/Public", "/mnt/c/Users/Default", "/mnt/c/Users/Default User", "/mnt/c/Users/All Users",
+		"/mnt/c/Users/desktop.ini", "/mnt/c/Users/alice", "/mnt/c/Users/bob", "/mnt/c/Users/Me",
+	}
+	for _, p := range listing {
+		dirsOnly[p] = !strings.HasSuffix(p, ".ini")
+	}
+	fsWith := func(profile string, extra ...string) FS {
+		for _, e := range extra {
+			dirsOnly[e] = true
+		}
+		return FS{
+			Glob: func(p string) ([]string, error) {
+				if p == "/mnt/*/Users/*" {
+					return listing, nil
+				}
+				return nil, nil
+			},
+			IsDir:   func(p string) bool { return dirsOnly[p] },
+			Profile: func() string { return profile },
+		}
+	}
+	wsl := map[string]string{"WSL_DISTRO_NAME": "Ubuntu", "USER": "me", "PATH": "/usr/bin"}
+	with := func(k, v string) map[string]string {
+		m := map[string]string{}
+		for a, b := range wsl {
+			m[a] = b
+		}
+		m[k] = v
+		return m
+	}
+	tests := []struct {
+		name string
+		env  map[string]string
+		fs   FS
+		want string
+	}{
+		{"override wins", with("CALI_WINDOWS_HOME", "/x"), fsWith("/mnt/c/Users/bob"), "/x"},
+		{"Windows USERPROFILE", wsl, fsWith("/mnt/c/Users/bob"), "/mnt/c/Users/bob"},
+		{"USERPROFILE not a folder falls through", wsl, fsWith("/mnt/c/Users/ghost"), "/mnt/c/Users/Me"},
+		{"PATH names one Users folder", with("PATH", "/usr/bin:/mnt/c/Windows:/mnt/c/Users/alice/AppData/Local/bin:/mnt/c/Users/alice/go/bin"), fsWith(""), "/mnt/c/Users/alice"},
+		{"PATH with two profiles falls to user name", with("PATH", "/mnt/c/Users/alice/bin:/mnt/c/Users/bob/bin"), fsWith(""), "/mnt/c/Users/Me"},
+		{"user name, case-insensitive directory", wsl, fsWith(""), "/mnt/c/Users/Me"},
+		{"one profile named unlike the user", with("USER", "roj"), FS{
+			Glob: func(p string) ([]string, error) {
+				if p == "/mnt/*/Users/*" {
+					return []string{"/mnt/c/Users/Public", "/mnt/c/Users/RojCarranza"}, nil
+				}
+				return nil, nil
+			},
+			IsDir: func(string) bool { return true },
+		}, "/mnt/c/Users/RojCarranza"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got, err := WindowsHome(envOf(tt.env), tt.fs); err != nil || got != tt.want {
+				t.Errorf("got %q, %v; want %q", got, err, tt.want)
 			}
-			return nil, nil
-		}}
+		})
 	}
-	wsl := map[string]string{"WSL_DISTRO_NAME": "Ubuntu"}
-	if got, err := WindowsHome(envOf(wsl), glob("/mnt/c/Users/Public", "/mnt/c/Users/Default", "/mnt/c/Users/me")); err != nil || got != "/mnt/c/Users/me" {
-		t.Errorf("one profile: got %q, %v", got, err)
-	}
-	if _, err := WindowsHome(envOf(wsl), glob("/mnt/c/Users/a", "/mnt/c/Users/b")); err == nil || !strings.Contains(err.Error(), "CALI_WINDOWS_HOME") {
-		t.Errorf("several: %v", err)
-	}
-	if _, err := WindowsHome(envOf(wsl), glob("/mnt/c/Users/Public")); err == nil {
-		t.Error("none: want error")
-	}
-	if _, err := WindowsHome(envOf(nil), glob("/mnt/c/Users/me")); err == nil {
-		t.Error("outside WSL: want error")
-	}
-	if got, err := WindowsHome(envOf(map[string]string{"CALI_WINDOWS_HOME": "/x"}), FS{}); err != nil || got != "/x" {
-		t.Errorf("override: got %q, %v", got, err)
-	}
+
+	t.Run("a file named like the user does not count", func(t *testing.T) {
+		fs := FS{Glob: func(string) ([]string, error) { return []string{"/mnt/c/Users/me"}, nil }, IsDir: func(string) bool { return false }}
+		if got, err := WindowsHome(envOf(wsl), fs); err == nil {
+			t.Errorf("got %q, want error", got)
+		}
+	})
+	t.Run("unresolved lists folders only and names the override", func(t *testing.T) {
+		_, err := WindowsHome(envOf(with("USER", "nobody")), fsWith(""))
+		if err == nil {
+			t.Fatal("want error")
+		}
+		for _, w := range []string{"CALI_WINDOWS_HOME", "/mnt/c/Users/alice", "/mnt/c/Users/bob"} {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("error %q lacks %q", err, w)
+			}
+		}
+		for _, w := range []string{"desktop.ini", "Public", "Default"} {
+			if strings.Contains(err.Error(), w) {
+				t.Errorf("error %q lists %q", err, w)
+			}
+		}
+	})
+	t.Run("no Users folder", func(t *testing.T) {
+		if _, err := WindowsHome(envOf(wsl), FS{}); err == nil || !strings.Contains(err.Error(), "CALI_WINDOWS_HOME") {
+			t.Errorf("got %v", err)
+		}
+	})
+	t.Run("outside WSL", func(t *testing.T) {
+		if _, err := WindowsHome(envOf(nil), fsWith("/mnt/c/Users/bob")); err == nil {
+			t.Error("want error")
+		}
+	})
 }

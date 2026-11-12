@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rojcarranza/cali/internal/dirs"
 )
@@ -26,7 +28,9 @@ func TestWindowsHomeFlag(t *testing.T) {
 
 	t.Setenv("WSL_DISTRO_NAME", "Ubuntu")
 	old := dirsFS
-	dirsFS = dirs.FS{Exists: pathExists, Glob: func(p string) ([]string, error) {
+	t.Setenv("USER", filepath.Base(winHome))
+	dropWindowsPath(t)
+	dirsFS = dirs.FS{Exists: pathExists, IsDir: pathIsDir, Glob: func(p string) ([]string, error) {
 		if p == "/mnt/*/Users/*" {
 			return []string{"/mnt/c/Users/Public", winHome}, nil
 		}
@@ -59,15 +63,41 @@ func TestWindowsHomeFlag(t *testing.T) {
 		t.Fatalf("skill still in the Windows home: %v", err)
 	}
 
-	// Two profiles: cali refuses and names CALI_WINDOWS_HOME.
-	dirsFS.Glob = func(string) ([]string, error) { return []string{"/mnt/c/Users/a", "/mnt/c/Users/b"}, nil }
-	if code, _, errs := run("list", "-g", "--windows-home"); code != 1 || !strings.Contains(errs, "CALI_WINDOWS_HOME") {
+	// Two profiles, neither named like the user: cali refuses and names CALI_WINDOWS_HOME.
+	users := filepath.Join(t.TempDir(), "Users")
+	two := []string{filepath.Join(users, "a"), filepath.Join(users, "b")}
+	for _, d := range two {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dirsFS.Glob = func(p string) ([]string, error) {
+		if p == "/mnt/*/Users/*" {
+			return two, nil
+		}
+		return nil, nil
+	}
+	if code, _, errs := run("list", "-g", "--windows-home"); code != 1 || !strings.Contains(errs, "could not tell which Windows home is yours") || !strings.Contains(errs, "CALI_WINDOWS_HOME") {
 		t.Fatalf("several homes: code=%d err=%q", code, errs)
 	}
 	t.Setenv("CALI_WINDOWS_HOME", winHome)
 	if code, _, errs := run("list", "-g", "--windows-home"); code != 0 {
 		t.Fatalf("override: code=%d err=%q", code, errs)
 	}
+}
+
+// dropWindowsPath keeps a WSL host's appended Windows PATH entries from picking the home.
+func dropWindowsPath(t *testing.T) {
+	t.Helper()
+	var keep []string
+	for _, e := range filepath.SplitList(os.Getenv("PATH")) {
+		parts := strings.Split(e, "/")
+		if (len(parts) > 3 && parts[2] == "Users") || (len(parts) > 4 && parts[3] == "Users") {
+			continue
+		}
+		keep = append(keep, e)
+	}
+	t.Setenv("PATH", strings.Join(keep, string(os.PathListSeparator)))
 }
 
 func mustRead(t *testing.T, p string) []byte {
@@ -91,7 +121,9 @@ func TestDoctorWindowsHome(t *testing.T) {
 	}
 	t.Setenv("WSL_DISTRO_NAME", "Ubuntu")
 	old := dirsFS
-	dirsFS = dirs.FS{Exists: pathExists, Glob: func(p string) ([]string, error) {
+	t.Setenv("USER", filepath.Base(winHome))
+	dropWindowsPath(t)
+	dirsFS = dirs.FS{Exists: pathExists, IsDir: pathIsDir, Glob: func(p string) ([]string, error) {
 		if p == "/mnt/*/Users/*" {
 			return []string{winHome}, nil
 		}
@@ -101,5 +133,21 @@ func TestDoctorWindowsHome(t *testing.T) {
 	code, out, errs := run("doctor", "-g", "--windows-home")
 	if code != 0 || !strings.Contains(out, filepath.Join(winHome, ".copilot", "skills")+" (personal): 1 skills") || strings.Contains(out, "(project): 1") || !strings.Contains(out, "(no project)") {
 		t.Fatalf("doctor: code=%d out=%q err=%q", code, out, errs)
+	}
+}
+
+// A hung interop command whose child keeps stdout open must not outlive the
+// deadline: the fallback has to start within about the timeout, not when the
+// child exits.
+func TestInteropOutputBoundedWhenChildHoldsStdout(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := interopOutput(ctx, t.TempDir(), "sh", "-c", "sleep 30; echo late")
+	if err == nil {
+		t.Fatal("hung command: want an error, got none")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("hung command returned after %v, want about the 200ms deadline", d)
 	}
 }

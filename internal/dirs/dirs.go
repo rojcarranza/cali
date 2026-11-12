@@ -17,6 +17,11 @@ type Dirs struct {
 type FS struct {
 	Exists func(path string) bool
 	Glob   func(pattern string) ([]string, error)
+	// IsDir reports whether path is a directory.
+	IsDir func(path string) bool
+	// Profile returns the signed-in Windows user's home as a WSL path, from
+	// Windows' %USERPROFILE%, or "" when Windows cannot be asked.
+	Profile func() string
 }
 
 // wslConfigGlobs find global manifests in Windows homes from WSL, so cali in
@@ -73,8 +78,11 @@ var windowsHomeGlobs = []string{"/mnt/*/Users/*", "/*/Users/*"}
 var windowsSystemProfiles = map[string]bool{"public": true, "default": true, "default user": true, "all users": true}
 
 // WindowsHome returns the Windows home that global installs target from WSL
-// (ADR 0010): $CALI_WINDOWS_HOME, else the one profile under the Windows
-// Users folder. With none or several it returns an error naming how to choose.
+// (ADR 0010), the first of: $CALI_WINDOWS_HOME; Windows' %USERPROFILE% (FS.Profile,
+// via cmd.exe interop); the one Users folder named in PATH; the one directory
+// under the Users folders named like the signed-in user ($USER, else $LOGNAME); the only directory
+// under the Users folders. Only directories count, never files such as desktop.ini. When none decides, it returns an
+// error listing the folders found and naming CALI_WINDOWS_HOME.
 func WindowsHome(env func(string) string, fs FS) (string, error) {
 	if v := env("CALI_WINDOWS_HOME"); v != "" {
 		return v, nil
@@ -82,22 +90,69 @@ func WindowsHome(env func(string) string, fs FS) (string, error) {
 	if env("WSL_DISTRO_NAME") == "" {
 		return "", errors.New("--windows-home works only in WSL; set CALI_WINDOWS_HOME to use another folder")
 	}
-	var m []string
+	if fs.Profile != nil {
+		if p := fs.Profile(); p != "" && fs.isDir(p) {
+			return p, nil
+		}
+	}
+	if m := pathProfiles(env("PATH"), fs); len(m) == 1 {
+		return m[0], nil
+	}
+	var all, named []string
+	user := strings.ToLower(env("USER"))
+	if user == "" {
+		user = strings.ToLower(env("LOGNAME"))
+	}
 	for _, g := range windowsHomeGlobs {
 		for _, p := range fs.glob(g) {
-			if !windowsSystemProfiles[strings.ToLower(p[strings.LastIndex(p, "/")+1:])] {
-				m = append(m, p)
+			name := strings.ToLower(p[strings.LastIndex(p, "/")+1:])
+			if windowsSystemProfiles[name] || !fs.isDir(p) {
+				continue
+			}
+			all = append(all, p)
+			if user != "" && name == user {
+				named = append(named, p)
 			}
 		}
 	}
-	switch len(m) {
-	case 1:
-		return m[0], nil
-	case 0:
+	if len(named) == 1 {
+		return named[0], nil
+	}
+	if len(all) == 1 {
+		return all[0], nil
+	}
+	if len(all) == 0 {
 		return "", errors.New("no Windows home found under /mnt/*/Users; set CALI_WINDOWS_HOME to it")
 	}
-	return "", errors.New("several Windows homes found (" + strings.Join(m, ", ") + "); set CALI_WINDOWS_HOME to the one to use")
+	return "", errors.New("could not tell which Windows home is yours among " + strings.Join(all, ", ") +
+		"; set CALI_WINDOWS_HOME to the one to use")
 }
+
+// pathProfiles returns the distinct profile folders (X/Users/NAME) that PATH
+// entries point into, WSL appends the Windows PATH, which holds the signed-in user's own folders.
+func pathProfiles(path string, fs FS) []string {
+	var m []string
+	seen := map[string]bool{}
+	for _, e := range strings.Split(path, ":") {
+		parts := strings.Split(e, "/")
+		for i := 1; i+1 < len(parts); i++ {
+			if parts[i] != "Users" || (i != 2 && i != 3) {
+				continue
+			}
+			// /mnt/c/Users/NAME/... (i=3) or /c/Users/NAME/... (i=2)
+			home := strings.Join(parts[:i+2], "/")
+			if windowsSystemProfiles[strings.ToLower(parts[i+1])] || seen[home] || !fs.isDir(home) {
+				break
+			}
+			seen[home] = true
+			m = append(m, home)
+			break
+		}
+	}
+	return m
+}
+
+func (fs FS) isDir(p string) bool { return fs.IsDir != nil && fs.IsDir(p) }
 
 func (fs FS) exists(p string) bool { return fs.Exists != nil && fs.Exists(p) }
 
