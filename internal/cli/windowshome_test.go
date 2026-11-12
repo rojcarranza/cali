@@ -27,7 +27,7 @@ func TestWindowsHomeFlag(t *testing.T) {
 	t.Setenv("WSL_DISTRO_NAME", "Ubuntu")
 	old := dirsFS
 	t.Setenv("USER", filepath.Base(winHome))
-	t.Setenv("PATH", "/usr/bin")
+	dropWindowsPath(t)
 	dirsFS = dirs.FS{Exists: pathExists, IsDir: pathIsDir, Glob: func(p string) ([]string, error) {
 		if p == "/mnt/*/Users/*" {
 			return []string{"/mnt/c/Users/Public", winHome}, nil
@@ -61,15 +61,39 @@ func TestWindowsHomeFlag(t *testing.T) {
 		t.Fatalf("skill still in the Windows home: %v", err)
 	}
 
-	// Two profiles: cali refuses and names CALI_WINDOWS_HOME.
-	dirsFS.Glob = func(string) ([]string, error) { return []string{"/mnt/c/Users/a", "/mnt/c/Users/b"}, nil }
-	if code, _, errs := run("list", "-g", "--windows-home"); code != 1 || !strings.Contains(errs, "CALI_WINDOWS_HOME") {
+	// Two profiles, neither named like the user: cali refuses and names CALI_WINDOWS_HOME.
+	users := filepath.Join(t.TempDir(), "Users")
+	two := []string{filepath.Join(users, "a"), filepath.Join(users, "b")}
+	for _, d := range two {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dirsFS.Glob = func(p string) ([]string, error) {
+		if p == "/mnt/*/Users/*" {
+			return two, nil
+		}
+		return nil, nil
+	}
+	if code, _, errs := run("list", "-g", "--windows-home"); code != 1 || !strings.Contains(errs, "could not tell which Windows home is yours") || !strings.Contains(errs, "CALI_WINDOWS_HOME") {
 		t.Fatalf("several homes: code=%d err=%q", code, errs)
 	}
 	t.Setenv("CALI_WINDOWS_HOME", winHome)
 	if code, _, errs := run("list", "-g", "--windows-home"); code != 0 {
 		t.Fatalf("override: code=%d err=%q", code, errs)
 	}
+}
+
+// dropWindowsPath keeps a WSL host's appended Windows PATH entries from picking the home.
+func dropWindowsPath(t *testing.T) {
+	t.Helper()
+	var keep []string
+	for _, e := range filepath.SplitList(os.Getenv("PATH")) {
+		if !strings.Contains(e, "/Users/") {
+			keep = append(keep, e)
+		}
+	}
+	t.Setenv("PATH", strings.Join(keep, string(os.PathListSeparator)))
 }
 
 func mustRead(t *testing.T, p string) []byte {
@@ -94,7 +118,7 @@ func TestDoctorWindowsHome(t *testing.T) {
 	t.Setenv("WSL_DISTRO_NAME", "Ubuntu")
 	old := dirsFS
 	t.Setenv("USER", filepath.Base(winHome))
-	t.Setenv("PATH", "/usr/bin")
+	dropWindowsPath(t)
 	dirsFS = dirs.FS{Exists: pathExists, IsDir: pathIsDir, Glob: func(p string) ([]string, error) {
 		if p == "/mnt/*/Users/*" {
 			return []string{winHome}, nil

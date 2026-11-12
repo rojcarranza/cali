@@ -226,6 +226,15 @@ func TestWindowsHome(t *testing.T) {
 		{"PATH names one Users folder", with("PATH", "/usr/bin:/mnt/c/Windows:/mnt/c/Users/alice/AppData/Local/bin:/mnt/c/Users/alice/go/bin"), fsWith(""), "/mnt/c/Users/alice"},
 		{"PATH with two profiles falls to user name", with("PATH", "/mnt/c/Users/alice/bin:/mnt/c/Users/bob/bin"), fsWith(""), "/mnt/c/Users/Me"},
 		{"user name, case-insensitive directory", wsl, fsWith(""), "/mnt/c/Users/Me"},
+		{"one profile named unlike the user", with("USER", "roj"), FS{
+			Glob: func(p string) ([]string, error) {
+				if p == "/mnt/*/Users/*" {
+					return []string{"/mnt/c/Users/Public", "/mnt/c/Users/RojCarranza"}, nil
+				}
+				return nil, nil
+			},
+			IsDir: func(string) bool { return true },
+		}, "/mnt/c/Users/RojCarranza"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

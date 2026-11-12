@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -195,9 +196,12 @@ func pathIsDir(p string) bool {
 }
 
 // windowsProfile asks Windows for %USERPROFILE% through WSL interop and maps it
-// to a WSL path. It returns "" when interop is off or cmd.exe is missing.
+// to a WSL path. It returns "" when interop is off, cmd.exe is missing or it
+// does not answer within a few seconds.
 func windowsProfile() string {
-	cmd := exec.Command("cmd.exe", "/c", "echo %USERPROFILE%")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "cmd.exe", "/c", "echo %USERPROFILE%")
 	cmd.Dir = "/mnt/c" // cmd.exe warns about UNC paths when started elsewhere
 	out, err := cmd.Output()
 	if err != nil {
@@ -207,7 +211,7 @@ func windowsProfile() string {
 	if win == "" || strings.Contains(win, "%") {
 		return ""
 	}
-	if b, err := exec.Command("wslpath", "-u", win).Output(); err == nil {
+	if b, err := exec.CommandContext(ctx, "wslpath", "-u", win).Output(); err == nil {
 		return strings.TrimSpace(string(b))
 	}
 	if len(win) > 2 && win[1] == ':' {
