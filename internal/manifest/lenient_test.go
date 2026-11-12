@@ -23,11 +23,8 @@ func TestParseLenientSkipsWhatItDoesNotKnow(t *testing.T) {
 	if len(m.Skills) != 1 || m.Skills["good"].Source != "github:a/b//skills/good" {
 		t.Fatalf("skills %+v", m.Skills)
 	}
-	if len(m.Targets) != 1 || len(m.Sources) != 1 {
-		t.Fatalf("targets %v sources %v", m.Targets, m.Sources)
-	}
 	all := strings.Join(warns, "\n")
-	for _, w := range []string{"future", "colour", "version 2", "bad", "Bad_Name", "ftp"} {
+	for _, w := range []string{"future", "colour", "version 2", "bad", "Bad_Name"} {
 		if !strings.Contains(all, w) {
 			t.Errorf("no warning mentions %q:\n%s", w, all)
 		}

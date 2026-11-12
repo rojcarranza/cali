@@ -21,7 +21,7 @@ func newSetupCmd(out io.Writer) *cobra.Command {
 		Short: "Set up a skills repo that cali load looks in, once per computer",
 		Long: "Add the skills repo (such as github:owner/skills) to sources in your global cali.yaml, creating it when missing, " +
 			"and install cali's own skill. Afterwards cali load <name> finds a skill of that repo from any folder, records it in " +
-			"your global cali.yaml and cali.lock and copies it in. In WSL it also saves your Windows home, so -g commands cover " +
+			"your global cali.yaml and cali.lock and copies it in. In WSL it also saves your Windows home, so load, unload, sync, update, status, list and remove with -g cover " +
 			"both it (VS Code, JetBrains) and the WSL home (Copilot CLI, Claude Code). Running it again changes nothing.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

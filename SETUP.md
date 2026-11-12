@@ -37,7 +37,7 @@ cali setup github:rojcarranza/agent-skills   # once per computer: no clone neede
 cali load roj-one-slide                      # from any folder
 ```
 
-`cali setup` adds the repo to `sources` in your global `cali.yaml` and installs the `cali` skill. `cali load <name>` then finds the skill in that repo, pins it, records it as `load: on-demand` and copies it in. In WSL, setup also saves your Windows home, and `-g` commands cover both it (VS Code, JetBrains) and the WSL home (Copilot CLI, Claude Code); see [ADR 0013](docs/adr/0013-load-from-skills-repos.md).
+`cali setup` adds the repo to `sources` in your global `cali.yaml` and installs the `cali` skill. `cali load <name>` then finds the skill in that repo, pins it, records it as `load: on-demand` and copies it in. In WSL, setup also saves your Windows home, and `load`, `unload`, `sync`, `update`, `status`, `list` and `remove` with `-g` cover both it (VS Code, JetBrains) and the WSL home (Copilot CLI, Claude Code); see [ADR 0013](docs/adr/0013-load-from-skills-repos.md).
 
 ## First run without setup
 

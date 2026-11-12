@@ -17,7 +17,7 @@ var (
 // ParseLenient reads a manifest that somebody else owns, such as a skills
 // repo's cali.yaml that a newer cali may have extended (ADR 0013). It skips
 // what it does not understand and says so in warnings: unknown fields, a skill
-// whose source does not parse and a version other than 1. Only text that is
+// whose source does not parse and a version other than 1; it reads the skills entries only. Only text that is
 // not a YAML mapping at all is an error. Nothing is validated beyond that and
 // nothing is written.
 func ParseLenient(data []byte, o source.Options) (Manifest, []string, error) {
@@ -38,25 +38,6 @@ func ParseLenient(data []byte, o source.Options) (Manifest, []string, error) {
 	var m Manifest
 	if v := valueOf(top, "version"); v != nil && v.Value != fmt.Sprint(currentVersion) {
 		warns = append(warns, fmt.Sprintf("version %s, this cali reads version %d", v.Value, currentVersion))
-	}
-	for _, key := range []string{"targets", "sources"} {
-		v := valueOf(top, key)
-		if v == nil || v.Kind != yaml.SequenceNode {
-			continue
-		}
-		for _, c := range v.Content {
-			if key == "targets" {
-				if c.Value == "claude" || c.Value == "copilot" {
-					m.Targets = append(m.Targets, c.Value)
-				}
-				continue
-			}
-			if _, err := source.ParseWith(c.Value, o); err != nil {
-				warns = append(warns, fmt.Sprintf("ignoring source %q (line %d): %v", c.Value, c.Line, err))
-				continue
-			}
-			m.Sources = append(m.Sources, c.Value)
-		}
 	}
 	m.Skills = map[string]Skill{}
 	skills := valueOf(top, "skills")

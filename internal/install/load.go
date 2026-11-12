@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/rojcarranza/cali/internal/lock"
 	"github.com/rojcarranza/cali/internal/manifest"
+	"github.com/rojcarranza/cali/internal/render"
 	"github.com/rojcarranza/cali/internal/skillfs"
 	"github.com/rojcarranza/cali/internal/source"
 	"github.com/rojcarranza/cali/internal/store"
@@ -86,6 +88,9 @@ func folderFor(ctx context.Context, d Deps, n string, needOnDemand, record bool)
 	l, err := lock.Read(sc.lockPath)
 	if err != nil {
 		return nil, err
+	}
+	if rec, ok := m.Skills[n]; ok && d.From != "" && !strings.HasPrefix(rec.Source, d.From) {
+		d.warnf("warning: %s is already recorded from %s, so --from %s is ignored", render.Sanitize(n), render.Sanitize(rec.Source), render.Sanitize(d.From))
 	}
 	if _, ok := m.Skills[n]; !ok {
 		if !lookup {

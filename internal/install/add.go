@@ -632,10 +632,7 @@ func pickPaths(repo *gitx.Repo, commit string, spec source.Spec, req AddRequest)
 	}
 	if repo.Local() {
 		// Installed copies a project commits (<root>/.claude/skills, .github/skills) are not sources.
-		found = slices.DeleteFunc(found, func(p string) bool {
-			p = "/" + p + "/"
-			return strings.Contains(p, "/.claude/skills/") || strings.Contains(p, "/.github/skills/")
-		})
+		found = slices.DeleteFunc(found, isInstalledCopy)
 	}
 	if len(found) == 0 && scanned > 0 {
 		return nil, fmt.Errorf("only installed copies (.claude/skills, .github/skills) found in %s; name the skill folder with .//<path>", spec.URL)
