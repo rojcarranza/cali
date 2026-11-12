@@ -98,10 +98,6 @@ func lookupSkill(ctx context.Context, d Deps, m manifest.Manifest, name string) 
 			continue // a repo that only keeps a list has no folders to find
 		}
 		for _, p := range paths {
-			// A copy that a repo commits for its own use is not a source of the skill.
-			if o.spec.Path == "" && (strings.Contains("/"+p+"/", "/.claude/skills/") || strings.Contains("/"+p+"/", "/.github/skills/")) {
-				continue
-			}
 			if installName(o.spec, p) == name {
 				add(candidate{
 					skill: manifest.Skill{Source: manifestSource(o.raw, o.spec, p), Ref: o.spec.Ref},
@@ -110,6 +106,10 @@ func lookupSkill(ctx context.Context, d Deps, m manifest.Manifest, name string) 
 				})
 			}
 		}
+	}
+	// A copy that a repo commits for its own use only counts when nothing else has the name.
+	if i := slices.IndexFunc(found, func(c candidate) bool { return !isInstalledCopy(c.spec.Path) }); i >= 0 {
+		found = slices.DeleteFunc(found, func(c candidate) bool { return isInstalledCopy(c.spec.Path) })
 	}
 	if len(found) == 0 { // 2. the list in the repo's own cali.yaml, at the refs it pins
 		for _, o := range opens {
@@ -234,4 +234,9 @@ func LoadIsGlobal(d Deps, names []string) bool {
 		}
 	}
 	return len(names) > 0
+}
+
+func isInstalledCopy(p string) bool {
+	p = "/" + p + "/"
+	return strings.Contains(p, "/.claude/skills/") || strings.Contains(p, "/.github/skills/")
 }

@@ -109,6 +109,12 @@ func wrapBothHomes(root *cobra.Command, out *swapWriter, global *bool, names ...
 					_, _ = fmt.Fprintf(out, "== %s home: %s ==\n", h.Label, h.Dir)
 					err = orig(cmd, args)
 				}
+				if err != nil && !isSoft(err) && (c.Name() == "load" || c.Name() == "unload") {
+					if firstErr == nil || isSoft(firstErr) {
+						firstErr = err
+					}
+					break // a lookup that failed would only fail again, with the same output
+				}
 				if err != nil && (firstErr == nil || isSoft(firstErr) && !isSoft(err)) {
 					firstErr = err
 				}
