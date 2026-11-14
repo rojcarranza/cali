@@ -24,13 +24,15 @@ type job struct {
 	skill, target, dir string
 	exists             bool
 	ours, base, next   skillfs.Tree
-	lost               bool // base lost: back up the whole folder, no local.patch
+	tree               string // tree SHA of next, recorded as the folder's base
+	lost               bool   // base lost: back up the whole folder, no local.patch
 }
 
 // swapped is a folder already replaced; old is where the previous one waits
 // (empty when there was none) and ours is what it held when it was backed up.
 type swapped struct {
 	dir, old string
+	tree     string
 	ours     skillfs.Tree
 }
 
@@ -83,7 +85,7 @@ func Apply(ctx context.Context, d install.Deps, p Proposal, prompt Prompter) err
 			continue
 		case s.BaseLost:
 			for _, tp := range s.lost {
-				jobs = append(jobs, job{skill: s.Name, target: tp.Target, dir: tp.Dir, exists: !tp.Missing, ours: tp.ours, next: s.theirs, lost: true})
+				jobs = append(jobs, job{skill: s.Name, target: tp.Target, dir: tp.Dir, exists: !tp.Missing, ours: tp.ours, next: s.theirs, tree: s.ToTree, lost: true})
 			}
 			advanced = append(advanced, s)
 			continue
@@ -215,6 +217,9 @@ func Apply(ctx context.Context, d install.Deps, p Proposal, prompt Prompter) err
 		}
 	}
 	for _, sw := range done {
+		if err := store.SetBase(d.Dirs.Data, sw.dir, sw.tree); err != nil {
+			_, _ = fmt.Fprintf(out, "warning: could not record the version of %s: %v\n", render.Sanitize(sw.dir), err)
+		}
 		if sw.old != "" {
 			if beforeCleanup != nil {
 				beforeCleanup(sw.old)
@@ -228,6 +233,10 @@ func Apply(ctx context.Context, d install.Deps, p Proposal, prompt Prompter) err
 		}
 	}
 	for _, s := range advanced {
+		if s.FromTree == s.ToTree {
+			_, _ = fmt.Fprintf(out, "updated %s: folders brought to the locked version %s\n", s.Name, short(s.ToCommit))
+			continue
+		}
 		_, _ = fmt.Fprintf(out, "updated %s %s -> %s\n", s.Name, short(s.FromCommit), short(s.ToCommit))
 	}
 	for _, k := range kept {
@@ -276,7 +285,7 @@ func checkFlags(p Proposal) error {
 func resolveSkill(s SkillPlan, o Options, prompt Prompter, g string) (jobs []job, skip string, unres []string, err error) {
 	tm := skillfs.Index(s.theirs)
 	for _, tp := range s.Targets {
-		j := job{skill: s.Name, target: tp.Target, dir: tp.Dir, exists: !tp.Missing, ours: tp.ours, base: s.base, next: s.theirs}
+		j := job{skill: s.Name, target: tp.Target, dir: tp.Dir, exists: !tp.Missing, ours: tp.ours, base: tp.base, next: s.theirs, tree: s.ToTree}
 		if tp.Missing {
 			jobs = append(jobs, j)
 			continue
@@ -360,7 +369,7 @@ func resolveSkill(s SkillPlan, o Options, prompt Prompter, g string) (jobs []job
 // root set (project scope) it refuses a symlink anywhere from root to the
 // parent, checked again here because the tree may have changed since planning.
 func swap(j job, rename func(string, string) error, root string) (swapped, error) {
-	sw := swapped{dir: j.dir, ours: j.ours}
+	sw := swapped{dir: j.dir, ours: j.ours, tree: j.tree}
 	parent := filepath.Dir(j.dir)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return sw, err

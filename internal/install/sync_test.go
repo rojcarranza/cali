@@ -665,3 +665,69 @@ func TestSyncOnDemandPinsAndStoresWithoutInstalling(t *testing.T) {
 		t.Fatalf("frozen sync: %v", err)
 	}
 }
+
+// moveLockTo makes cali.lock pin the current upstream version of skill x, as
+// another home or machine would have, with its stored copy.
+func moveLockTo(t *testing.T, e env, r string) {
+	t.Helper()
+	write(t, r, "skills/x/SKILL.md", skillMD("x")+"upstream two\n")
+	git(t, r, "add", ".")
+	git(t, r, "commit", "-q", "-m", "two")
+	tree := git(t, r, "rev-parse", "HEAD:skills/x")
+	commit := git(t, r, "rev-parse", "HEAD")
+	if err := store.Put(e.deps.Dirs.Data, tree, skillfs.Tree{
+		{Path: "SKILL.md", Data: []byte(skillMD("x") + "upstream two\n")},
+		{Path: "scripts/run.sh", Data: []byte("echo x\n")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	editLock(t, filepath.Join(e.project, "cali.lock"), func(en *lock.Entry) { en.Tree, en.Commit = tree, commit })
+}
+
+// CALI-19 machine 1: the lock is ahead, the folder is old and unedited.
+// Sync brings it to the lock after a backup instead of keeping it as modified.
+func TestSyncBringsBehindFolderForward(t *testing.T) {
+	r := monorepo(t)
+	e := newEnv(t)
+	addX(t, e, r)
+	moveLockTo(t, e, r)
+	md := filepath.Join(e.project, ".claude", "skills", "x", "SKILL.md")
+	var out bytes.Buffer
+	e.deps.Stdout = &out
+	rep, err := Sync(context.Background(), e.deps, false)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if got := readFile(t, md); got != skillMD("x")+"upstream two\n" {
+		t.Fatalf("folder not brought forward: %q", got)
+	}
+	if !strings.HasPrefix(out.String(), "updated x (claude): behind, no edits; backup ") {
+		t.Fatalf("out = %q (report %+v)", out.String(), rep)
+	}
+	if ents, _ := os.ReadDir(filepath.Join(e.deps.Dirs.Data, "backups")); len(ents) == 0 {
+		t.Fatal("no backup was taken")
+	}
+	// A second sync has nothing to do.
+	out.Reset()
+	if _, err := Sync(context.Background(), e.deps, false); err != nil || out.Len() != 0 {
+		t.Fatalf("second sync: %v %q", err, out.String())
+	}
+}
+
+// An edit on an old folder is still never overwritten.
+func TestSyncKeepsEditedBehindFolder(t *testing.T) {
+	r := monorepo(t)
+	e := newEnv(t)
+	addX(t, e, r)
+	moveLockTo(t, e, r)
+	md := filepath.Join(e.project, ".claude", "skills", "x", "SKILL.md")
+	write(t, filepath.Dir(md), "SKILL.md", "my edit\n")
+	var out bytes.Buffer
+	e.deps.Stdout = &out
+	if _, err := Sync(context.Background(), e.deps, false); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, md) != "my edit\n" || out.String() != "kept x (claude): modified\n" {
+		t.Fatalf("folder %q, out %q", readFile(t, md), out.String())
+	}
+}

@@ -21,6 +21,7 @@ import (
 type loadFolder struct {
 	name, target, final string
 	pristine            skillfs.Tree
+	tree                string // tree SHA of pristine
 }
 
 // scopeFor picks where name is looked for. Without -g and --manifest it is
@@ -127,7 +128,7 @@ func folderFor(ctx context.Context, d Deps, n string, needOnDemand, record bool)
 				return nil, err
 			}
 		}
-		out = append(out, loadFolder{n, tg, filepath.Join(dir, n), t})
+		out = append(out, loadFolder{n, tg, filepath.Join(dir, n), t, e.Tree})
 	}
 	return out, nil
 }
@@ -171,6 +172,9 @@ func Load(ctx context.Context, d Deps, names []string) (Report, error) {
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 			if err := place(f.final, f.pristine, rename); err != nil {
+				return rep, err
+			}
+			if err := store.SetBase(d.Dirs.Data, f.final, f.tree); err != nil {
 				return rep, err
 			}
 			rep.Actions = append(rep.Actions, Action{Kind: "loaded", Name: f.name, Target: f.target, Detail: f.final})
@@ -226,6 +230,9 @@ func Unload(ctx context.Context, d Deps, names []string) (Report, error) {
 		}
 		if err := os.RemoveAll(old); err != nil {
 			return rep, fmt.Errorf("remove %s (moved to %s): %w", f.final, old, err)
+		}
+		if err := store.DelBase(d.Dirs.Data, f.final); err != nil {
+			return rep, err
 		}
 		rep.Actions = append(rep.Actions, Action{Kind: "unloaded", Name: f.name, Target: f.target})
 	}
