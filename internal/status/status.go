@@ -35,6 +35,7 @@ const (
 	Outdated  State = "outdated"
 	Missing   State = "missing"
 	BaseLost  State = "base-lost"
+	Behind    State = "behind" // unedited, written from an older version than the lock; sync brings it forward
 	Unlocked  State = "unlocked"
 	Unmanaged State = "unmanaged"
 	Shadowed  State = "shadowed"
@@ -114,7 +115,15 @@ func Compute(ctx context.Context, in Input) ([]Row, []deps.Warning, error) {
 				if !ok {
 					r.States, r.Detail = append(r.States, BaseLost), "run cali sync"
 				} else if !skillfs.Equal(have, pristine) {
-					r.States = append(r.States, Modified)
+					b, err := store.FolderBase(in.DataDir, filepath.Join(base, name), have, e.Tree)
+					if err != nil {
+						return nil, nil, fmt.Errorf("skill %s: %w", name, err)
+					}
+					if b.Edited {
+						r.States = append(r.States, Modified)
+					} else {
+						r.States, r.Detail = append(r.States, Behind), "no edits, written from an older version; run cali sync"
+					}
 				}
 			}
 			if outdated {

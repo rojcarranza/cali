@@ -151,6 +151,9 @@ func Remove(_ context.Context, d Deps, name string, force bool) error {
 			aside, found = aside[i+1:], found[i+1:]
 			return restore(cause)
 		}
+		if err := store.DelBase(d.Dirs.Data, found[i].final); err != nil {
+			return err
+		}
 		_, _ = fmt.Fprintf(out, "removed %s (%s)\n", name, found[i].target)
 	}
 

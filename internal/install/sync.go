@@ -24,7 +24,7 @@ import (
 
 // Action is one thing Sync did or reports.
 type Action struct {
-	Kind   string // installed, adopted, kept, base-lost, ref changed or skipped
+	Kind   string // installed, updated, adopted, kept, base-lost, ref changed or skipped
 	Name   string
 	Target string // empty for base-lost and ref changed
 	Detail string // for kept: modified or unmanaged; for ref changed: the hint; for skipped: the reason
@@ -104,6 +104,9 @@ func pruneStale(d Deps, sc scope, l lock.Lock, stale []string, rep *Report) erro
 			}
 			if err := os.RemoveAll(old); err != nil {
 				return fmt.Errorf("remove %s (moved to %s): %w", final, old, err)
+			}
+			if err := store.DelBase(d.Dirs.Data, final); err != nil {
+				return err
 			}
 			rep.Actions = append(rep.Actions, Action{Kind: "pruned", Name: n, Target: tg, Detail: "backup " + p})
 		}
@@ -339,6 +342,8 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 	type job struct {
 		name, target, final string
 		t                   skillfs.Tree
+		replace             skillfs.Tree // set: an unedited folder of an older version, backed up and replaced
+		isReplace           bool
 	}
 	var jobs []job
 	for _, n := range names {
@@ -373,7 +378,7 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 			final := filepath.Join(dir, n)
 			fi, err := os.Lstat(final)
 			if errors.Is(err, os.ErrNotExist) {
-				skillJobs = append(skillJobs, job{n, tg, final, t})
+				skillJobs = append(skillJobs, job{name: n, target: tg, final: final, t: t})
 				continue
 			}
 			if err != nil {
@@ -393,6 +398,20 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 				rep.Actions = append(rep.Actions, Action{Kind: "kept", Name: n, Target: tg, Detail: "unmanaged"})
 				unmanaged = true
 			default:
+				var have skillfs.Tree
+				if fi.IsDir() {
+					have, _ = skillfs.ReadDir(final)
+				}
+				if have != nil {
+					b, err := store.FolderBase(d.Dirs.Data, final, have, l.Skills[n].Tree)
+					if err != nil {
+						return Report{}, fmt.Errorf("skill %s: %w", n, err)
+					}
+					if !b.Edited { // behind the lock with no edits: bring it forward
+						skillJobs = append(skillJobs, job{name: n, target: tg, final: final, t: t, replace: have, isReplace: true})
+						continue
+					}
+				}
 				rep.Actions = append(rep.Actions, Action{Kind: "kept", Name: n, Target: tg, Detail: "modified"})
 			}
 		}
@@ -416,12 +435,25 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 		}
 	}
 	for _, j := range jobs {
-		if err := place(j.final, j.t, rename); err != nil {
+		if j.isReplace {
+			p, err := replaceBehind(d.Dirs.Data, j.name, j.final, j.replace, j.t, rename)
+			if err != nil {
+				rollback()
+				return Report{}, err
+			}
+			rep.Actions = append(rep.Actions, Action{Kind: "updated", Name: j.name, Target: j.target, Detail: "behind, no edits; backup " + p})
+		} else {
+			if err := place(j.final, j.t, rename); err != nil {
+				rollback()
+				return Report{}, err
+			}
+			made = append(made, j.final)
+			rep.Actions = append(rep.Actions, Action{Kind: "installed", Name: j.name, Target: j.target})
+		}
+		if err := store.SetBase(d.Dirs.Data, j.final, newL.Skills[j.name].Tree); err != nil {
 			rollback()
 			return Report{}, err
 		}
-		made = append(made, j.final)
-		rep.Actions = append(rep.Actions, Action{Kind: "installed", Name: j.name, Target: j.target})
 	}
 
 	if d.Prune {
@@ -450,4 +482,32 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 		return rep, ErrSkipped
 	}
 	return rep, nil
+}
+
+// replaceBehind swaps an unedited folder of an older version for t: it backs
+// the folder up, moves it aside, places t and removes the old folder. A folder
+// that changed after the check is put back and nothing is lost.
+func replaceBehind(dataDir, name, final string, have, t skillfs.Tree, rename func(string, string) error) (string, error) {
+	p, err := backup.Save(dataDir, name, have, nil)
+	if err != nil {
+		return "", fmt.Errorf("back up %s: %w", final, err)
+	}
+	old, err := MoveAside(final, rename)
+	if err != nil {
+		return "", err
+	}
+	if now, err := skillfs.ReadDir(old); err != nil || !skillfs.SameBytes(now, have) {
+		_ = rename(old, final)
+		return "", fmt.Errorf("%s changed while it was being updated; left as is, run cali sync again", final)
+	}
+	if err := place(final, t, rename); err != nil {
+		if rerr := rename(old, final); rerr != nil {
+			return "", errors.Join(err, fmt.Errorf("restore %s failed, the previous folder is at %s: %w", final, old, rerr))
+		}
+		return "", err
+	}
+	if err := os.RemoveAll(old); err != nil {
+		return p, fmt.Errorf("remove %s (moved to %s): %w", final, old, err)
+	}
+	return p, nil
 }
