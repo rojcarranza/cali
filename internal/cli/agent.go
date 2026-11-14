@@ -75,7 +75,7 @@ func statusTotals(rows []status.Row) (line, next string) {
 	switch {
 	case counts[status.Missing] > 0 || counts[status.Unlocked] > 0:
 		next = "cali sync"
-	case counts[status.Outdated] > 0:
+	case counts[status.Outdated] > 0 || counts[status.Behind] > 0:
 		next = "cali update --apply"
 	case counts[status.Modified] > 0 || counts[status.BaseLost] > 0:
 		next = "cali update"

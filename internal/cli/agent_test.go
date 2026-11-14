@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/rojcarranza/cali/internal/skillfs"
+	"github.com/rojcarranza/cali/internal/status"
 )
 
 // Intent (SCR-14 piece 8, AXI rule 6): in agent mode cali never prompts and a
@@ -84,5 +85,13 @@ func TestShippedSkillHasFrontmatter(t *testing.T) {
 	fm, err := skillfs.ParseFrontmatter(b)
 	if err != nil || fm.Name != "cali" || fm.Description == "" {
 		t.Fatalf("frontmatter: %+v err=%v", fm, err)
+	}
+}
+
+// A summary whose only finding is behind still ends with the command that fixes it.
+func TestStatusTotalsBehindHasNext(t *testing.T) {
+	line, next := statusTotals([]status.Row{{Skill: "x", Target: "claude", States: []status.State{status.Behind}}})
+	if line != "1 skills: 1 behind\n" || next != "cali update --apply" {
+		t.Fatalf("line=%q next=%q", line, next)
 	}
 }
