@@ -77,6 +77,7 @@ type TargetPlan struct {
 	Missing     bool
 	Files       []FileDecision
 	ours        skillfs.Tree
+	base        skillfs.Tree // what the folder was written from; the lock's copy when unknown
 }
 
 // FileDecision is a merge.FilePlan plus the pre-resolution or recommendation
@@ -199,12 +200,20 @@ func Plan(ctx context.Context, d install.Deps, o Options) (Proposal, error) {
 			continue
 		}
 		if sp.ToTree == e.Tree {
-			sp.Outcome = UpToDate
-			if ref != e.Ref {
-				sp.Outcome = RefOnly
+			// Upstream did not move, but a folder may still hold an older
+			// version (ADR 0014): then it is merged forward to the locked one.
+			behind, err := anyFolderBehind(d, loc, m, n, e.Tree)
+			if err != nil {
+				return Proposal{}, err
 			}
-			p.Skills = append(p.Skills, sp)
-			continue
+			if !behind {
+				sp.Outcome = UpToDate
+				if ref != e.Ref {
+					sp.Outcome = RefOnly
+				}
+				p.Skills = append(p.Skills, sp)
+				continue
+			}
 		}
 		base, ok, err := store.Get(d.Dirs.Data, e.Tree)
 		if err != nil {
@@ -246,7 +255,15 @@ func Plan(ctx context.Context, d install.Deps, o Options) (Proposal, error) {
 				if sp.Outcome == BaseLost {
 					break
 				}
-				if tp.Files, err = decide(base, tp.ours, theirs); err != nil {
+				tp.base = base
+				fb, err := store.FolderBase(d.Dirs.Data, tp.Dir, tp.ours, e.Tree)
+				if err != nil {
+					return Proposal{}, fmt.Errorf("skill %s (%s): %w", n, tg, err)
+				}
+				if fb.Files != nil {
+					tp.base = fb.Files
+				}
+				if tp.Files, err = decide(tp.base, tp.ours, theirs); err != nil {
 					return Proposal{}, fmt.Errorf("skill %s (%s): %w", n, tg, err)
 				}
 			}
@@ -262,6 +279,33 @@ func Plan(ctx context.Context, d install.Deps, o Options) (Proposal, error) {
 		p.Skills = append(p.Skills, sp)
 	}
 	return p, nil
+}
+
+// anyFolderBehind reports whether an installed folder of skill n holds an
+// older version than the lock pins, with or without edits.
+func anyFolderBehind(d install.Deps, loc install.Location, m manifest.Manifest, n, lockTree string) (bool, error) {
+	for _, tg := range m.TargetsFor(n) {
+		dir, err := targets.Dir(tg, loc.Scope, loc.Root, d.Dirs.Home)
+		if err != nil {
+			return false, err
+		}
+		dir = filepath.Join(dir, n)
+		if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
+			continue // missing or not a folder: nothing to carry forward
+		}
+		have, err := skillfs.ReadDir(dir)
+		if err != nil {
+			return false, err
+		}
+		fb, err := store.FolderBase(d.Dirs.Data, dir, have, lockTree)
+		if err != nil {
+			return false, err
+		}
+		if fb.Files != nil && fb.Tree != lockTree {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // warnLeftovers reports staging and moved-aside folders an interrupted update

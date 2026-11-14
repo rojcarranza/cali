@@ -306,3 +306,35 @@ func TestRemoveForceBacksUpFolderBreakingUpstreamRules(t *testing.T) {
 		t.Fatalf("backups = %v, want one holding the removed folder", bs)
 	}
 }
+
+func TestRemoveFinishesWhenTheVersionRecordCannotBeWritten(t *testing.T) {
+	r := monorepo(t)
+	e := newEnv(t)
+	if _, err := Add(context.Background(), e.deps, AddRequest{Spec: fileURL(r) + "//skills/x"}); err != nil {
+		t.Fatal(err)
+	}
+	rec := filepath.Join(e.deps.Dirs.Data, "bases.json")
+	if err := os.Remove(rec); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(rec, 0o755); err != nil { // reading or replacing the record now fails
+		t.Fatal(err)
+	}
+	var warn bytes.Buffer
+	e.deps.Warn = &warn
+	if err := Remove(context.Background(), e.deps, "x", false); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{".claude/skills", ".github/skills"} {
+		ents, _ := os.ReadDir(filepath.Join(e.project, filepath.FromSlash(d)))
+		if len(ents) != 0 {
+			t.Errorf("%s still holds %v", d, ents)
+		}
+	}
+	if _, ok := readManifest(t, filepath.Join(e.project, "cali.yaml")).Skills["x"]; ok {
+		t.Fatal("manifest entry kept")
+	}
+	if !strings.Contains(warn.String(), "warning: could not forget the version of") {
+		t.Fatalf("warnings = %q, want one about the record", warn.String())
+	}
+}

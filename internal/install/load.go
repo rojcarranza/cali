@@ -21,6 +21,7 @@ import (
 type loadFolder struct {
 	name, target, final string
 	pristine            skillfs.Tree
+	tree                string // tree SHA of pristine
 }
 
 // scopeFor picks where name is looked for. Without -g and --manifest it is
@@ -127,7 +128,7 @@ func folderFor(ctx context.Context, d Deps, n string, needOnDemand, record bool)
 				return nil, err
 			}
 		}
-		out = append(out, loadFolder{n, tg, filepath.Join(dir, n), t})
+		out = append(out, loadFolder{n, tg, filepath.Join(dir, n), t, e.Tree})
 	}
 	return out, nil
 }
@@ -173,6 +174,7 @@ func Load(ctx context.Context, d Deps, names []string) (Report, error) {
 			if err := place(f.final, f.pristine, rename); err != nil {
 				return rep, err
 			}
+			d.setBase(f.final, f.tree)
 			rep.Actions = append(rep.Actions, Action{Kind: "loaded", Name: f.name, Target: f.target, Detail: f.final})
 		case err != nil:
 			return rep, err
@@ -193,7 +195,8 @@ func Load(ctx context.Context, d Deps, names []string) (Report, error) {
 }
 
 // Unload removes the target folders of each named on-demand skill. Only a
-// folder identical to the pristine copy is removed; an edited folder is kept
+// folder with no edits to the stored copy it was written from is removed (ADR
+// 0014); an edited folder is kept
 // and Unload then returns ErrSkipped. A folder that is not there is reported
 // as not loaded.
 func Unload(ctx context.Context, d Deps, names []string) (Report, error) {
@@ -212,7 +215,15 @@ func Unload(ctx context.Context, d Deps, names []string) (Report, error) {
 			return rep, err
 		}
 		have, rerr := skillfs.ReadDir(f.final)
-		if !fi.IsDir() || rerr != nil || !skillfs.Equal(have, f.pristine) {
+		edited := true
+		if fi.IsDir() && rerr == nil {
+			b, err := store.FolderBase(d.Dirs.Data, f.final, have, f.tree)
+			if err != nil {
+				return rep, err
+			}
+			edited = b.Edited
+		}
+		if edited {
 			rep.Actions = append(rep.Actions, Action{Kind: "kept", Name: f.name, Target: f.target, Detail: "modified"})
 			continue
 		}
@@ -227,6 +238,7 @@ func Unload(ctx context.Context, d Deps, names []string) (Report, error) {
 		if err := os.RemoveAll(old); err != nil {
 			return rep, fmt.Errorf("remove %s (moved to %s): %w", f.final, old, err)
 		}
+		d.delBase(f.final)
 		rep.Actions = append(rep.Actions, Action{Kind: "unloaded", Name: f.name, Target: f.target})
 	}
 	return finish(d, rep, nil)

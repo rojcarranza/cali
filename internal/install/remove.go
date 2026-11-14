@@ -151,6 +151,7 @@ func Remove(_ context.Context, d Deps, name string, force bool) error {
 			aside, found = aside[i+1:], found[i+1:]
 			return restore(cause)
 		}
+		d.delBase(found[i].final)
 		_, _ = fmt.Fprintf(out, "removed %s (%s)\n", name, found[i].target)
 	}
 

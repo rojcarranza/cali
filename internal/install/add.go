@@ -362,6 +362,7 @@ func Add(ctx context.Context, d Deps, req AddRequest) (Result, error) {
 				return Result{}, err
 			}
 			made = append(made, final)
+			d.setBase(final, pl.tree)
 		}
 	}
 
