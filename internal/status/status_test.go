@@ -314,8 +314,8 @@ func TestStatusRefInSource(t *testing.T) {
 
 func TestStatusOddManagedFolderIsARow(t *testing.T) {
 	for _, tc := range []struct{ name, detail string }{
-		{"symlink", "symlink, not managed by Cali"},
-		{"file", "not a directory"},
+		{"symlink", "symlink, not managed by Cali; move it aside"},
+		{"file", "not a directory; move it aside"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in, _, _ := fixture(t)
@@ -355,7 +355,7 @@ func TestStatusSymlinkFolderFollowsTheLock(t *testing.T) {
 		want   State
 		detail string
 	}{
-		{"locked", func(in *Input) {}, Modified, "symlink, not managed by Cali"},
+		{"locked", func(in *Input) {}, Modified, "symlink, not managed by Cali; move it aside"},
 		{"not locked", func(in *Input) { delete(in.Lock.Skills, "x") }, Unlocked, "symlink, not managed by Cali; move it aside"},
 		{"source changed", func(in *Input) {
 			in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/other//skills/x"}
@@ -407,7 +407,7 @@ func TestStatusUnreadableManagedFolderIsARow(t *testing.T) {
 	want(t, states(t, rows, "x", "claude"), Modified)
 	want(t, states(t, rows, "y", "claude"), Missing)
 	for _, r := range rows {
-		if r.Skill == "x" && r.Detail != "skill contains a symlink: notes" {
+		if r.Skill == "x" && r.Detail != "skill contains a symlink: notes; move it aside" {
 			t.Fatalf("detail = %q", r.Detail)
 		}
 	}

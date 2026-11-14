@@ -121,10 +121,7 @@ func Compute(ctx context.Context, in Input) ([]Row, []deps.Warning, error) {
 				r.States, r.Detail = append(r.States, State(rule.Label)), rule.DetailFor(name)
 			}
 			if odd != "" {
-				r.Detail = odd
-				if rule.Detail != "" {
-					r.Detail += "; move it aside"
-				}
+				r.Detail = odd + "; move it aside"
 			}
 			if outdated {
 				r.States = append(r.States, Outdated)
