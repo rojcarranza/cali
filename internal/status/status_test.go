@@ -346,6 +346,54 @@ func TestStatusOddManagedFolderIsARow(t *testing.T) {
 	}
 }
 
+// A symlink where the folder should be gets the same state every other
+// command names from the lock and the store, not always "modified".
+func TestStatusSymlinkFolderFollowsTheLock(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(in *Input)
+		want   State
+		detail string
+	}{
+		{"locked", func(in *Input) {}, Modified, "symlink, not managed by Cali"},
+		{"not locked", func(in *Input) { delete(in.Lock.Skills, "x") }, Unlocked, "symlink, not managed by Cali; move it aside"},
+		{"source changed", func(in *Input) {
+			in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/other//skills/x"}
+		}, SourceChanged, "symlink, not managed by Cali; move it aside"},
+		{"ref changed", func(in *Input) {
+			in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/r//skills/x@v2"}
+		}, RefChanged, "symlink, not managed by Cali; move it aside"},
+		{"stored copy gone", func(in *Input) {
+			if err := os.RemoveAll(in.DataDir); err != nil {
+				t.Fatal(err)
+			}
+		}, BaseLost, "symlink, not managed by Cali; move it aside"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in, f, _ := fixture(t)
+			f.commit, f.tree = "", ""
+			final := filepath.Join(in.Root, ".claude", "skills", "x")
+			if err := os.RemoveAll(final); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(t.TempDir(), final); err != nil {
+				t.Skip("symlinks unavailable:", err)
+			}
+			tc.change(&in)
+			rows, _ := compute(t, in)
+			got := states(t, rows, "x", "claude")
+			if len(got) == 0 || got[0] != tc.want {
+				t.Fatalf("states = %v, want %v first", got, tc.want)
+			}
+			for _, r := range rows {
+				if r.Skill == "x" && r.Detail != tc.detail {
+					t.Fatalf("detail = %q, want %q", r.Detail, tc.detail)
+				}
+			}
+		})
+	}
+}
+
 func TestStatusUnreadableManagedFolderIsARow(t *testing.T) {
 	in, _, _ := fixture(t)
 	in.Manifest.Skills["y"] = manifest.Skill{Source: "https://github.com/o/r//skills/y"}

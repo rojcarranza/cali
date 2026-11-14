@@ -113,15 +113,17 @@ func Compute(ctx context.Context, in Input) ([]Row, []deps.Warning, error) {
 				return nil, nil, fmt.Errorf("skill %s: %w", name, err)
 			}
 			have, present, odd := f.Tree, f.Fact != skillstate.FolderNone, f.Odd
+			r.Name = skillstate.Of(skillstate.Facts{
+				Lock: lockFact, Pristine: f.Pristine, Folder: f.Fact, OnDemand: sk.OnDemand(),
+			})
+			rule := skillstate.Table[r.Name]
+			if rule.Label != string(OK) {
+				r.States, r.Detail = append(r.States, State(rule.Label)), rule.DetailFor(name)
+			}
 			if odd != "" {
-				r.States, r.Detail, r.Name = append(r.States, Modified), odd, skillstate.Modified
-			} else {
-				r.Name = skillstate.Of(skillstate.Facts{
-					Lock: lockFact, Pristine: f.Pristine, Folder: f.Fact, OnDemand: sk.OnDemand(),
-				})
-				rule := skillstate.Table[r.Name]
-				if rule.Label != string(OK) {
-					r.States, r.Detail = append(r.States, State(rule.Label)), rule.DetailFor(name)
+				r.Detail = odd
+				if rule.Detail != "" {
+					r.Detail += "; move it aside"
 				}
 			}
 			if outdated {
