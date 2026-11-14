@@ -174,9 +174,7 @@ func Load(ctx context.Context, d Deps, names []string) (Report, error) {
 			if err := place(f.final, f.pristine, rename); err != nil {
 				return rep, err
 			}
-			if err := store.SetBase(d.Dirs.Data, f.final, f.tree); err != nil {
-				return rep, err
-			}
+			d.setBase(f.final, f.tree)
 			rep.Actions = append(rep.Actions, Action{Kind: "loaded", Name: f.name, Target: f.target, Detail: f.final})
 		case err != nil:
 			return rep, err
@@ -240,9 +238,7 @@ func Unload(ctx context.Context, d Deps, names []string) (Report, error) {
 		if err := os.RemoveAll(old); err != nil {
 			return rep, fmt.Errorf("remove %s (moved to %s): %w", f.final, old, err)
 		}
-		if err := store.DelBase(d.Dirs.Data, f.final); err != nil {
-			return rep, err
-		}
+		d.delBase(f.final)
 		rep.Actions = append(rep.Actions, Action{Kind: "unloaded", Name: f.name, Target: f.target})
 	}
 	return finish(d, rep, nil)

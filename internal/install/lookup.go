@@ -46,6 +46,21 @@ func (d Deps) warnf(format string, a ...any) {
 	}
 }
 
+// setBase records the tree folder now holds. The record is only a hint, so a
+// failure to write it is a warning and never stops a folder change under way.
+func (d Deps) setBase(folder, tree string) {
+	if err := store.SetBase(d.Dirs.Data, folder, tree); err != nil {
+		d.warnf("warning: could not record the version of %s: %v", render.Sanitize(folder), err)
+	}
+}
+
+// delBase forgets the record for a folder Cali removed; a failure is a warning, as for setBase.
+func (d Deps) delBase(folder string) {
+	if err := store.DelBase(d.Dirs.Data, folder); err != nil {
+		d.warnf("warning: could not forget the version of %s: %v", render.Sanitize(folder), err)
+	}
+}
+
 // lookupSkill finds name in the skills repos of m.Sources, or in d.From alone:
 // first in their skill folders, then in the list a repo's own cali.yaml keeps.
 // Several different places stop the load and ask for --from. d must already

@@ -105,9 +105,7 @@ func pruneStale(d Deps, sc scope, l lock.Lock, stale []string, rep *Report) erro
 			if err := os.RemoveAll(old); err != nil {
 				return fmt.Errorf("remove %s (moved to %s): %w", final, old, err)
 			}
-			if err := store.DelBase(d.Dirs.Data, final); err != nil {
-				return err
-			}
+			d.delBase(final)
 			rep.Actions = append(rep.Actions, Action{Kind: "pruned", Name: n, Target: tg, Detail: "backup " + p})
 		}
 	}
@@ -450,10 +448,7 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 			made = append(made, j.final)
 			rep.Actions = append(rep.Actions, Action{Kind: "installed", Name: j.name, Target: j.target})
 		}
-		if err := store.SetBase(d.Dirs.Data, j.final, newL.Skills[j.name].Tree); err != nil {
-			rollback()
-			return Report{}, err
-		}
+		d.setBase(j.final, newL.Skills[j.name].Tree)
 	}
 
 	if d.Prune {

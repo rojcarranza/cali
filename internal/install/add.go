@@ -362,10 +362,7 @@ func Add(ctx context.Context, d Deps, req AddRequest) (Result, error) {
 				return Result{}, err
 			}
 			made = append(made, final)
-			if err := store.SetBase(d.Dirs.Data, final, pl.tree); err != nil {
-				rollback()
-				return Result{}, err
-			}
+			d.setBase(final, pl.tree)
 		}
 	}
 
