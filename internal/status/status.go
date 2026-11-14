@@ -18,10 +18,9 @@ import (
 	"github.com/rojcarranza/cali/internal/gitx"
 	"github.com/rojcarranza/cali/internal/lock"
 	"github.com/rojcarranza/cali/internal/manifest"
-	"github.com/rojcarranza/cali/internal/render"
 	"github.com/rojcarranza/cali/internal/skillfs"
+	"github.com/rojcarranza/cali/internal/skillstate"
 	"github.com/rojcarranza/cali/internal/source"
-	"github.com/rojcarranza/cali/internal/store"
 	"github.com/rojcarranza/cali/internal/targets"
 )
 
@@ -40,6 +39,9 @@ const (
 	Unmanaged State = "unmanaged"
 	Shadowed  State = "shadowed"
 	OnDemand  State = "on-demand" // load: on-demand and not loaded now (ADR 0011)
+
+	RefChanged    State = "ref-changed"    // cali.yaml names another ref than the lock; update --apply moves it
+	SourceChanged State = "source-changed" // cali.yaml names another source or path than the lock; remove, then add
 )
 
 // Row is the status of one skill in one target.
@@ -48,6 +50,8 @@ type Row struct {
 	Target string  `json:"target"`
 	States []State `json:"states"`
 	Detail string  `json:"detail"`
+
+	Name skillstate.Name `json:"-"` // the named state behind States, for the agent hint; empty for unmanaged and shadowed rows
 }
 
 // Fetcher returns the latest commit of spec.Ref (empty = default branch) and
@@ -82,11 +86,17 @@ func Compute(ctx context.Context, in Input) ([]Row, []deps.Warning, error) {
 	for _, name := range sortedKeys(in.Manifest.Skills) {
 		sk := in.Manifest.Skills[name]
 		e, locked := in.Lock.Skills[name]
-		outdated, _, err := CheckLatest(ctx, in, name, warned)
+		spec, err := source.ParseWith(sk.Source, in.SourceOptions)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("skill %s: %w", name, err)
 		}
-
+		lockFact := skillstate.LockOf(e, locked, spec, sk.EffectiveRef(spec), in.SourceOptions)
+		outdated := false
+		if lockFact != skillstate.LockSourceChanged { // the lock's tree belongs to another source
+			if outdated, _, err = CheckLatest(ctx, in, name, warned); err != nil {
+				return nil, nil, err
+			}
+		}
 		var fm skillfs.Frontmatter
 		for _, tg := range in.Manifest.TargetsFor(name) {
 			base, err := targets.Dir(tg, in.Scope, in.Root, in.Home)
@@ -94,38 +104,24 @@ func Compute(ctx context.Context, in Input) ([]Row, []deps.Warning, error) {
 				return nil, nil, err
 			}
 			r := Row{Skill: name, Target: tg}
-			have, present, odd, err := readFolder(filepath.Join(base, name))
-			if err != nil {
-				return nil, nil, err
+			lockTree := ""
+			if locked {
+				lockTree = e.Tree
 			}
-			switch {
-			case odd != "":
-				r.States, r.Detail = append(r.States, Modified), odd
-			case !present && sk.OnDemand():
-				r.States = append(r.States, OnDemand)
-			case !present:
-				r.States = append(r.States, Missing)
-			case !locked:
-				r.States, r.Detail = append(r.States, Unlocked), "not in cali.lock yet; run cali sync"
-			default:
-				pristine, ok, err := store.Get(in.DataDir, e.Tree)
-				if err != nil {
-					return nil, nil, fmt.Errorf("skill %s: %w", name, err)
-				}
-				if !ok {
-					r.States, r.Detail = append(r.States, BaseLost), "run cali sync"
-				} else if !skillfs.Equal(have, pristine) {
-					b, err := store.FolderBase(in.DataDir, filepath.Join(base, name), have, e.Tree)
-					if err != nil {
-						return nil, nil, fmt.Errorf("skill %s: %w", name, err)
-					}
-					if b.Edited {
-						r.States = append(r.States, Modified)
-					} else if sk.OnDemand() {
-						r.States, r.Detail = append(r.States, Behind), "no edits, written from an older version; run cali update --apply"
-					} else {
-						r.States, r.Detail = append(r.States, Behind), "no edits, written from an older version; run cali sync"
-					}
+			f, err := skillstate.Inspect(in.DataDir, filepath.Join(base, name), lockTree)
+			if err != nil {
+				return nil, nil, fmt.Errorf("skill %s: %w", name, err)
+			}
+			have, present, odd := f.Tree, f.Fact != skillstate.FolderNone, f.Odd
+			if odd != "" {
+				r.States, r.Detail, r.Name = append(r.States, Modified), odd, skillstate.Modified
+			} else {
+				r.Name = skillstate.Of(skillstate.Facts{
+					Lock: lockFact, Pristine: f.Pristine, Folder: f.Fact, OnDemand: sk.OnDemand(),
+				})
+				rule := skillstate.Table[r.Name]
+				if rule.Label != string(OK) {
+					r.States, r.Detail = append(r.States, State(rule.Label)), rule.Detail
 				}
 			}
 			if outdated {
@@ -255,31 +251,6 @@ func UnmanagedRows(m manifest.Manifest, scope targets.Scope, root, home string) 
 		}
 	}
 	return rows, nil
-}
-
-// readFolder reads an installed skill folder; present is false when it does
-// not exist, and odd says why a present path is not a folder Cali manages or
-// cannot be read.
-func readFolder(dir string) (t skillfs.Tree, present bool, odd string, err error) {
-	fi, err := os.Lstat(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, false, "", nil
-	}
-	if err != nil {
-		return nil, false, "", err
-	}
-	switch {
-	case fi.Mode()&os.ModeSymlink != 0:
-		return nil, true, "symlink, not managed by Cali", nil
-	case !fi.IsDir():
-		return nil, true, "not a directory", nil
-	}
-	t, err = skillfs.ReadDir(dir)
-	if err != nil {
-		// One unreadable folder (say a symlink inside it) must not hide every other row.
-		return nil, true, render.Sanitize(err.Error()), nil
-	}
-	return t, true, "", nil
 }
 
 // frontmatter parses the SKILL.md of t; an unparsable one counts as empty, as in show.

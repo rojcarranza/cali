@@ -184,10 +184,10 @@ func TestSyncNeverOverwritesUnmanaged(t *testing.T) {
 	if readFile(t, filepath.Join(skills, "x", "SKILL.md")) != "mine\n" {
 		t.Fatal("unmanaged folder overwritten")
 	}
-	if !hasAction(rep, "kept", "x", "claude", "unmanaged") || !hasAction(rep, "adopted", "y", "claude", "") {
+	if !hasAction(rep, "kept", "x", "claude", strings.ReplaceAll(unmanagedWhy, "<skill>", "x")) || !hasAction(rep, "adopted", "y", "claude", "") {
 		t.Fatalf("report = %+v", rep)
 	}
-	if out.String() != "kept x (claude): unmanaged\nadopted y (claude)\n" {
+	if out.String() != "kept x (claude): "+strings.ReplaceAll(unmanagedWhy, "<skill>", "x")+"\nadopted y (claude)\n" {
 		t.Fatalf("out = %q", out.String())
 	}
 	l, _ := lock.Read(filepath.Join(e.project, "cali.lock"))
@@ -286,6 +286,11 @@ func editLock(t *testing.T, p string, f func(*lock.Entry)) {
 	}
 }
 
+// Intent (CALI-19 machine 2): sync, update and status say the same about a source
+// change in cali.yaml. The lock is never trusted for the new source and never
+// dropped; the way out is named.
+const unmanagedWhy = "unmanaged: a folder is there that differs from upstream; move it aside, or run cali remove --force <skill>, then cali add"
+
 func TestSyncIgnoresLockEntryFromAnotherSource(t *testing.T) {
 	r := monorepo(t)
 	e := newEnv(t)
@@ -298,12 +303,18 @@ func TestSyncIgnoresLockEntryFromAnotherSource(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := Sync(context.Background(), e.deps, false); err != nil {
-		t.Fatal(err)
+	before := readFile(t, lockPath)
+	var out bytes.Buffer
+	e.deps.Stdout = &out
+	_, err := Sync(context.Background(), e.deps, false) // no fetch: the data and cache folders are gone
+	if !errors.Is(err, ErrSkipped) {
+		t.Fatalf("err = %v, want ErrSkipped", err)
 	}
-	l, _ := lock.Read(lockPath)
-	if l.Skills["x"].Source != fileURL(r) {
-		t.Fatalf("lock entry not re-resolved from the manifest: %+v", l.Skills["x"])
+	if want := "x: skipped: cali.yaml names another source or path than cali.lock; run cali remove x, then cali add\n"; out.String() != want {
+		t.Fatalf("out = %q, want %q", out.String(), want)
+	}
+	if readFile(t, lockPath) != before {
+		t.Fatal("sync changed or dropped the lock entry")
 	}
 }
 
@@ -347,7 +358,7 @@ func TestSyncUnmanagedTargetBlocksOtherTargets(t *testing.T) {
 	if _, err := Sync(context.Background(), e.deps, false); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != "kept x (claude): unmanaged\nkept y (claude): unmanaged\n" {
+	if out.String() != "kept x (claude): "+strings.ReplaceAll(unmanagedWhy, "<skill>", "x")+"\nkept y (claude): "+strings.ReplaceAll(unmanagedWhy, "<skill>", "y")+"\n" {
 		t.Fatalf("out = %q", out.String())
 	}
 	if exists(filepath.Join(e.project, ".github", "skills", "x")) {
@@ -402,7 +413,7 @@ func TestSyncKeepsLockWhenOnlyRefChanged(t *testing.T) {
 	if _, err := Sync(context.Background(), e.deps, false); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != "ref changed x: run cali update\n" {
+	if out.String() != "ref changed x: cali.yaml names another ref than cali.lock; run cali update --apply\n" {
 		t.Fatalf("out = %q", out.String())
 	}
 	if readFile(t, lockPath) != lockBefore {

@@ -42,7 +42,7 @@ cali list -g               # global skills
 cali list -a               # both, with a SCOPE column
 cali find acquire          # search the source repos of project and global skills
 cali show roj-explain-logic  # source, commit and install paths (falls back to global)
-cali status                # ok, modified (you edited it), behind (no edits, older version), or a newer upstream commit
+cali status                # ok, modified (you edited it), behind (no edits, older version), ref-changed or source-changed (cali.yaml no longer matches cali.lock), or a newer upstream commit
 ```
 
 ## Import the skills your Claude uses

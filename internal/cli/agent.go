@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rojcarranza/cali/internal/skillstate"
 	"github.com/rojcarranza/cali/internal/status"
 )
 
@@ -54,14 +55,26 @@ func listTotals(n int) string {
 	return fmt.Sprintf("%d skills\n", n)
 }
 
+// nextOrder is which state's hint wins when several are present: what blocks
+// an install first, what only moves forward last.
+var nextOrder = []skillstate.Name{
+	skillstate.Missing, skillstate.Unlocked, skillstate.SourceChanged, skillstate.Foreign,
+	skillstate.Behind, skillstate.RefChanged, skillstate.BehindOnDemand, skillstate.BaseLost, skillstate.Modified,
+}
+
 // statusTotals summarises rows as "N skills: 2 ok, 1 outdated" and returns the next command, if any.
+// The command comes from skillstate.Table, the same table status and sync read.
 func statusTotals(rows []status.Row) (line, next string) {
 	skills := map[string]bool{}
 	counts := map[status.State]int{}
+	first := map[skillstate.Name]string{} // first skill in each named state
 	for _, r := range rows {
 		skills[r.Skill] = true
 		for _, s := range r.States {
 			counts[s]++
+		}
+		if _, ok := first[r.Name]; !ok && r.Name != "" {
+			first[r.Name] = r.Skill
 		}
 	}
 	if len(skills) == 0 {
@@ -72,13 +85,14 @@ func statusTotals(rows []status.Row) (line, next string) {
 		parts = append(parts, fmt.Sprintf("%d %s", n, s))
 	}
 	sort.Strings(parts)
-	switch {
-	case counts[status.Missing] > 0 || counts[status.Unlocked] > 0:
-		next = "cali sync"
-	case counts[status.Outdated] > 0 || counts[status.Behind] > 0:
+	for _, n := range nextOrder {
+		if sk, ok := first[n]; ok {
+			next = skillstate.Table[n].Hint(sk)
+			break
+		}
+	}
+	if next == "" && counts[status.Outdated] > 0 {
 		next = "cali update --apply"
-	case counts[status.Modified] > 0 || counts[status.BaseLost] > 0:
-		next = "cali update"
 	}
 	return fmt.Sprintf("%d skills: %s\n", len(skills), strings.Join(parts, ", ")), next
 }

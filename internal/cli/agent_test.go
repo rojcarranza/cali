@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/rojcarranza/cali/internal/skillfs"
+	"github.com/rojcarranza/cali/internal/skillstate"
 	"github.com/rojcarranza/cali/internal/status"
 )
 
@@ -88,10 +89,22 @@ func TestShippedSkillHasFrontmatter(t *testing.T) {
 	}
 }
 
-// A summary whose only finding is behind still ends with the command that fixes it.
+// A summary whose only finding is behind still ends with the command that fixes
+// it, the one skillstate.Table names: sync for an installed skill, update --apply
+// for an on-demand one (which sync leaves alone).
 func TestStatusTotalsBehindHasNext(t *testing.T) {
-	line, next := statusTotals([]status.Row{{Skill: "x", Target: "claude", States: []status.State{status.Behind}}})
-	if line != "1 skills: 1 behind\n" || next != "cali update --apply" {
-		t.Fatalf("line=%q next=%q", line, next)
+	for name, want := range map[skillstate.Name]string{skillstate.Behind: "cali sync", skillstate.BehindOnDemand: "cali update --apply"} {
+		line, next := statusTotals([]status.Row{{Skill: "x", Target: "claude", States: []status.State{status.Behind}, Name: name}})
+		if line != "1 skills: 1 behind\n" || next != want {
+			t.Fatalf("%s: line=%q next=%q", name, line, next)
+		}
+	}
+}
+
+// The hint for a skill whose source changed names remove, with the skill's name.
+func TestStatusTotalsSourceChangedNamesTheSkill(t *testing.T) {
+	_, next := statusTotals([]status.Row{{Skill: "x", Target: "claude", States: []status.State{status.SourceChanged}, Name: skillstate.SourceChanged}})
+	if next != "cali remove x" {
+		t.Fatalf("next=%q", next)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/rojcarranza/cali/internal/lock"
 	"github.com/rojcarranza/cali/internal/manifest"
 	"github.com/rojcarranza/cali/internal/skillfs"
+	"github.com/rojcarranza/cali/internal/skillstate"
 	"github.com/rojcarranza/cali/internal/source"
 	"github.com/rojcarranza/cali/internal/store"
 	"github.com/rojcarranza/cali/internal/targets"
@@ -65,10 +66,9 @@ func Remove(_ context.Context, d Deps, name string, force bool) error {
 		return err
 	}
 	ent, locked := l.Skills[name]
-	var base skillfs.Tree
 	haveBase := false
 	if locked {
-		if base, haveBase, err = store.Get(d.Dirs.Data, ent.Tree); err != nil {
+		if _, haveBase, err = store.Get(d.Dirs.Data, ent.Tree); err != nil {
 			return err
 		}
 	}
@@ -104,7 +104,16 @@ func Remove(_ context.Context, d Deps, name string, force bool) error {
 		if err != nil {
 			return fmt.Errorf("cannot back up %s: %w", final, err)
 		}
-		if !force && (!haveBase || !skillfs.Equal(t, base)) {
+		lockTree := ""
+		if locked {
+			lockTree = ent.Tree
+		}
+		fi2, err := skillstate.Inspect(d.Dirs.Data, final, lockTree)
+		if err != nil {
+			return err
+		}
+		// A folder with no edits, even one written from an older version, is removed without --force (ADR 0014).
+		if rule := skillstate.Table[skillstate.Of(skillstate.Facts{Lock: skillstate.LockMatches, Pristine: haveBase, Folder: fi2.Fact})]; !force && rule.Acts[skillstate.Remove] != skillstate.Fix {
 			return fmt.Errorf("%s has local edits (or no pristine copy to compare); pass --force to remove it anyway (a backup is kept)", final)
 		}
 		found = append(found, folder{tg, final, t})

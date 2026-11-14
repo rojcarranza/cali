@@ -17,6 +17,7 @@ import (
 	"github.com/rojcarranza/cali/internal/manifest"
 	"github.com/rojcarranza/cali/internal/render"
 	"github.com/rojcarranza/cali/internal/skillfs"
+	"github.com/rojcarranza/cali/internal/skillstate"
 	"github.com/rojcarranza/cali/internal/source"
 	"github.com/rojcarranza/cali/internal/store"
 	"github.com/rojcarranza/cali/internal/targets"
@@ -158,7 +159,7 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 	// A lock entry counts only if it matches the manifest's source and path;
 	// otherwise a committed lock could point sync at another origin. A ref
 	// change alone is left to update, which keeps the merge base.
-	var names, missing, stale, refChanged []string
+	var names, missing, stale, refChanged, sourceChanged []string
 	specs := map[string]source.Spec{}
 	refs := map[string]string{}
 	for n, s := range m.Skills {
@@ -170,10 +171,12 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 		ref := s.EffectiveRef(spec)
 		specs[n], refs[n] = spec, ref
 		e, ok := l.Skills[n]
-		switch {
-		case !ok || !source.SameURL(e.Source, spec.URL, opts) || e.Path != strings.Trim(spec.Path, "/"):
+		switch skillstate.LockOf(e, ok, spec, ref, opts) {
+		case skillstate.LockNone:
 			missing = append(missing, n)
-		case e.Ref != ref:
+		case skillstate.LockSourceChanged:
+			sourceChanged = append(sourceChanged, n)
+		case skillstate.LockRefChanged:
 			refChanged = append(refChanged, n)
 		}
 	}
@@ -193,7 +196,7 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 	var behind []string
 	head := "" // HEAD of the manifest's repository, resolved once
 	for n, spec := range specs {
-		if spec.URL != source.Here || slices.Contains(missing, n) || slices.Contains(refChanged, n) {
+		if spec.URL != source.Here || slices.Contains(missing, n) || slices.Contains(refChanged, n) || slices.Contains(sourceChanged, n) {
 			continue
 		}
 		repo, err := fetch(spec)
@@ -223,13 +226,17 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 	slices.Sort(missing)
 	slices.Sort(stale)
 	slices.Sort(refChanged)
-	if frozen && (len(missing) > 0 || len(stale) > 0 || len(refChanged) > 0 || len(behind) > 0) {
+	slices.Sort(sourceChanged)
+	if frozen && (len(missing) > 0 || len(stale) > 0 || len(refChanged) > 0 || len(sourceChanged) > 0 || len(behind) > 0) {
 		var why []string
 		if len(missing) > 0 {
-			why = append(why, "not locked, or locked with another source or path: "+strings.Join(missing, ", "))
+			why = append(why, "not locked: "+strings.Join(missing, ", "))
+		}
+		if len(sourceChanged) > 0 {
+			why = append(why, "source or path changed in the manifest, run cali remove and cali add: "+strings.Join(sourceChanged, ", "))
 		}
 		if len(refChanged) > 0 {
-			why = append(why, "ref changed in the manifest, run cali update: "+strings.Join(refChanged, ", "))
+			why = append(why, "ref changed in the manifest, run cali update --apply: "+strings.Join(refChanged, ", "))
 		}
 		if len(stale) > 0 {
 			why = append(why, "no longer in the manifest: "+strings.Join(stale, ", "))
@@ -261,7 +268,12 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 		spec := specs[n]
 		if slices.Contains(refChanged, n) {
 			// Lock entry, pristine copy and folders stay as they are.
-			rep.Actions = append(rep.Actions, Action{Kind: "ref changed", Name: n, Detail: "run cali update"})
+			rep.Actions = append(rep.Actions, Action{Kind: "ref changed", Name: n, Detail: skillstate.Table[skillstate.RefChanged].WhyFor(n)})
+			continue
+		}
+		if slices.Contains(sourceChanged, n) {
+			// Never relock to another origin or drop the entry: the old one still says where the folders came from.
+			rep.Actions = append(rep.Actions, Action{Kind: "skipped", Name: n, Detail: skillstate.Table[skillstate.SourceChanged].WhyFor(n)})
 			continue
 		}
 		if slices.Contains(missing, n) {
@@ -347,7 +359,7 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 	for _, n := range names {
 		t, ok := trees[n]
 		if !ok {
-			continue // base-lost or ref changed
+			continue // base-lost, ref changed or source changed
 		}
 		if m.Skills[n].OnDemand() {
 			continue // pinned and stored; cali load copies it into the skills folders
@@ -374,42 +386,38 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 				}
 			}
 			final := filepath.Join(dir, n)
-			fi, err := os.Lstat(final)
-			if errors.Is(err, os.ErrNotExist) {
-				skillJobs = append(skillJobs, job{name: n, target: tg, final: final, t: t})
-				continue
+			lockTree := ""
+			if !fresh {
+				lockTree = l.Skills[n].Tree
 			}
+			f, err := skillstate.Inspect(d.Dirs.Data, final, lockTree)
 			if err != nil {
-				return Report{}, err
+				return Report{}, fmt.Errorf("skill %s: %w", n, err)
 			}
-			same := false
-			if fi.IsDir() { // Lstat: a symlink is never IsDir, so it counts as differing
-				have, rerr := skillfs.ReadDir(final)
-				same = rerr == nil && skillfs.Equal(have, t)
+			if fresh && f.Fact == skillstate.FolderPresent { // nothing locked yet: compare with upstream
+				f.Fact = skillstate.FolderEdited
+				if f.Odd == "" && skillfs.Equal(f.Tree, t) {
+					f.Fact = skillstate.FolderSame
+				}
 			}
+			lf := skillstate.LockMatches
+			if fresh {
+				lf = skillstate.LockNone
+			}
+			st := skillstate.Of(skillstate.Facts{Lock: lf, Pristine: true, Folder: f.Fact})
+			rule := skillstate.Table[st]
 			switch {
-			case same && fresh:
+			case st == skillstate.Missing:
+				skillJobs = append(skillJobs, job{name: n, target: tg, final: final, t: t})
+			case st == skillstate.Unlocked && fresh: // the same bytes as upstream
 				skillActs = append(skillActs, Action{Kind: "adopted", Name: n, Target: tg})
-			case same:
-			case fresh:
+			case st == skillstate.Foreign:
 				// Same rule as add: an unmanaged folder that differs is never taken over.
-				rep.Actions = append(rep.Actions, Action{Kind: "kept", Name: n, Target: tg, Detail: "unmanaged"})
+				rep.Actions = append(rep.Actions, Action{Kind: "kept", Name: n, Target: tg, Detail: rule.WhyFor(n)})
 				unmanaged = true
-			default:
-				var have skillfs.Tree
-				if fi.IsDir() {
-					have, _ = skillfs.ReadDir(final)
-				}
-				if have != nil {
-					b, err := store.FolderBase(d.Dirs.Data, final, have, l.Skills[n].Tree)
-					if err != nil {
-						return Report{}, fmt.Errorf("skill %s: %w", n, err)
-					}
-					if !b.Edited { // behind the lock with no edits: bring it forward
-						skillJobs = append(skillJobs, job{name: n, target: tg, final: final, t: t, replace: have, isReplace: true})
-						continue
-					}
-				}
+			case st == skillstate.Behind && rule.Acts[skillstate.Sync] == skillstate.Fix: // behind the lock with no edits: bring it forward
+				skillJobs = append(skillJobs, job{name: n, target: tg, final: final, t: t, replace: f.Tree, isReplace: true})
+			case st == skillstate.Modified:
 				rep.Actions = append(rep.Actions, Action{Kind: "kept", Name: n, Target: tg, Detail: "modified"})
 			}
 		}

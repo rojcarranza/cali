@@ -12,6 +12,7 @@ import (
 	"github.com/rojcarranza/cali/internal/lock"
 	"github.com/rojcarranza/cali/internal/manifest"
 	"github.com/rojcarranza/cali/internal/skillfs"
+	"github.com/rojcarranza/cali/internal/skillstate"
 	"github.com/rojcarranza/cali/internal/source"
 	"github.com/rojcarranza/cali/internal/store"
 	"github.com/rojcarranza/cali/internal/targets"
@@ -22,6 +23,7 @@ type loadFolder struct {
 	name, target, final string
 	pristine            skillfs.Tree
 	tree                string // tree SHA of pristine
+	onDemand            bool
 }
 
 // scopeFor picks where name is looked for. Without -g and --manifest it is
@@ -110,6 +112,10 @@ func folderFor(ctx context.Context, d Deps, n string, needOnDemand, record bool)
 	if !ok {
 		return nil, fmt.Errorf("%s is not locked; run cali sync first", n)
 	}
+	if spec, err := source.ParseWith(sk.Source, opts); err == nil &&
+		skillstate.LockOf(e, ok, spec, sk.EffectiveRef(spec), opts) == skillstate.LockSourceChanged {
+		return nil, fmt.Errorf("%s: %s", n, skillstate.Table[skillstate.SourceChanged].WhyFor(n))
+	}
 	t, have, err := store.Get(d.Dirs.Data, e.Tree)
 	if err != nil {
 		return nil, fmt.Errorf("pristine copy of %s: %w", n, err)
@@ -128,7 +134,7 @@ func folderFor(ctx context.Context, d Deps, n string, needOnDemand, record bool)
 				return nil, err
 			}
 		}
-		out = append(out, loadFolder{n, tg, filepath.Join(dir, n), t, e.Tree})
+		out = append(out, loadFolder{n, tg, filepath.Join(dir, n), t, e.Tree, sk.OnDemand()})
 	}
 	return out, nil
 }
@@ -168,7 +174,7 @@ func Load(ctx context.Context, d Deps, names []string) (Report, error) {
 	}
 	var rep Report
 	for _, f := range fs {
-		fi, err := os.Lstat(f.final)
+		_, err := os.Lstat(f.final)
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 			if err := place(f.final, f.pristine, rename); err != nil {
@@ -179,15 +185,15 @@ func Load(ctx context.Context, d Deps, names []string) (Report, error) {
 		case err != nil:
 			return rep, err
 		default:
-			same := false
-			if fi.IsDir() { // a symlink is never IsDir, so it counts as differing
-				have, rerr := skillfs.ReadDir(f.final)
-				same = rerr == nil && skillfs.Equal(have, f.pristine)
+			fo, err := skillstate.Inspect(d.Dirs.Data, f.final, f.tree)
+			if err != nil {
+				return rep, err
 			}
-			if same {
+			st := skillstate.Of(skillstate.Facts{Lock: skillstate.LockMatches, Pristine: fo.Pristine, Folder: fo.Fact, OnDemand: f.onDemand})
+			if st == skillstate.Healthy {
 				rep.Actions = append(rep.Actions, Action{Kind: "already loaded", Name: f.name, Target: f.target, Detail: f.final})
 			} else {
-				rep.Actions = append(rep.Actions, Action{Kind: "kept", Name: f.name, Target: f.target, Detail: "modified"})
+				rep.Actions = append(rep.Actions, Action{Kind: "kept", Name: f.name, Target: f.target, Detail: skillstate.Table[st].WhyFor(f.name)})
 			}
 		}
 	}

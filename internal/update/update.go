@@ -22,6 +22,7 @@ import (
 	"github.com/rojcarranza/cali/internal/merge"
 	"github.com/rojcarranza/cali/internal/render"
 	"github.com/rojcarranza/cali/internal/skillfs"
+	"github.com/rojcarranza/cali/internal/skillstate"
 	"github.com/rojcarranza/cali/internal/source"
 	"github.com/rojcarranza/cali/internal/store"
 	"github.com/rojcarranza/cali/internal/targets"
@@ -158,12 +159,14 @@ func Plan(ctx context.Context, d install.Deps, o Options) (Proposal, error) {
 		// As in sync: a lock entry for another origin or path does not count;
 		// update never moves a skill to another origin or path.
 		e, ok := l.Skills[n]
-		if !ok {
+		switch skillstate.LockOf(e, ok, spec, s.EffectiveRef(spec), opts) {
+		case skillstate.LockNone:
 			p.Skills = append(p.Skills, SkillPlan{Name: n, Outcome: Unlocked, Problem: "not locked, run cali sync"})
 			continue
-		}
-		if !source.SameURL(e.Source, spec.URL, opts) || e.Path != strings.Trim(spec.Path, "/") {
-			return Proposal{}, fmt.Errorf("%s: source or path changed in cali.yaml; run cali remove %s and cali add again", n, n)
+		case skillstate.LockSourceChanged:
+			// One skill, not the whole update; the same words sync and status use.
+			p.Skills = append(p.Skills, SkillPlan{Name: n, Outcome: Skipped, Problem: skillstate.Table[skillstate.SourceChanged].WhyFor(n), FromCommit: e.Commit, FromTree: e.Tree})
+			continue
 		}
 		for _, tg := range m.TargetsFor(n) { // also for up-to-date skills: the leftover may be from any run
 			dir, err := targets.Dir(tg, loc.Scope, loc.Root, d.Dirs.Home)

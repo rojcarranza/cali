@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"sort"
 
@@ -14,6 +13,9 @@ import (
 	"github.com/rojcarranza/cali/internal/manifest"
 	"github.com/rojcarranza/cali/internal/render"
 	"github.com/rojcarranza/cali/internal/skillfs"
+	"github.com/rojcarranza/cali/internal/skillstate"
+	"github.com/rojcarranza/cali/internal/source"
+	"github.com/rojcarranza/cali/internal/status"
 	"github.com/rojcarranza/cali/internal/store"
 	"github.com/rojcarranza/cali/internal/targets"
 )
@@ -24,6 +26,7 @@ type catalogRow struct {
 	Description string   `json:"description"`
 	Load        string   `json:"load"` // always or on-demand
 	Loaded      bool     `json:"loaded"`
+	State       string   `json:"state"` // the label status shows: ok, modified, behind, ...
 	Requires    []string `json:"requires"`
 	Source      string   `json:"source"`
 }
@@ -63,15 +66,32 @@ func catalogRows(s state, dataDir string, warn io.Writer) ([]catalogRow, error) 
 		if req := skilldeps.Requires(sk, fm); req != nil {
 			r.Requires = req
 		}
+		lockFact, lockTree := skillstate.LockNone, ""
+		if e, ok := s.l.Skills[n]; ok {
+			lockTree = e.Tree
+			lockFact = skillstate.LockMatches
+			if spec, err := source.ParseWith(sk.Source, source.Options{AllowFile: allowFileScheme}); err == nil {
+				lockFact = skillstate.LockOf(e, true, spec, sk.EffectiveRef(spec), source.Options{AllowFile: allowFileScheme})
+			}
+		}
+		r.State = string(status.OK)
 		for _, tg := range s.m.TargetsFor(n) {
 			base, err := targets.Dir(tg, s.loc.Scope, s.loc.Root, s.home)
 			if err != nil {
 				return nil, err
 			}
-			if fi, err := os.Stat(filepath.Join(base, n)); err == nil && fi.IsDir() {
-				r.Loaded = true
-			} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			fo, err := skillstate.Inspect(dataDir, filepath.Join(base, n), lockTree)
+			if err != nil {
 				return nil, err
+			}
+			if fo.Fact != skillstate.FolderNone {
+				r.Loaded = true
+			}
+			// The same state status and load name, so "loaded" and "modified" are never
+			// a surprise to each other: a modified folder is loaded, and says so.
+			st := skillstate.Of(skillstate.Facts{Lock: lockFact, Pristine: fo.Pristine, Folder: fo.Fact, OnDemand: sk.OnDemand()})
+			if l := skillstate.Table[st].Label; l != string(status.OK) && l != string(status.OnDemand) && r.State == string(status.OK) {
+				r.State = l
 			}
 		}
 		rows = append(rows, r)
@@ -123,7 +143,7 @@ func newCatalogCmd(out io.Writer, global *bool) *cobra.Command {
 					Skills []catalogRow `json:"skills"`
 				}{rows})
 			}
-			t := render.Table{Header: []string{"NAME", "LOAD", "LOADED", "DESCRIPTION"}}
+			t := render.Table{Header: []string{"NAME", "LOAD", "LOADED", "STATE", "DESCRIPTION"}}
 			if all {
 				t.Header = append([]string{"SCOPE"}, t.Header...)
 			}
@@ -132,7 +152,7 @@ func newCatalogCmd(out io.Writer, global *bool) *cobra.Command {
 				if r.Loaded {
 					loaded = "yes"
 				}
-				cells := []string{r.Name, r.Load, loaded, r.Description}
+				cells := []string{r.Name, r.Load, loaded, r.State, r.Description}
 				if all {
 					cells = append([]string{r.Scope}, cells...)
 				}

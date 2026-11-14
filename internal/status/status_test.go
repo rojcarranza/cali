@@ -136,6 +136,7 @@ func TestStatusOutdatedOnlyWhenSubtreeChanged(t *testing.T) {
 func TestStatusPinnedCommitNeverOutdated(t *testing.T) {
 	in, f, _ := fixture(t)
 	in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/r//skills/x", Ref: commitA}
+	lockRef(in, commitA) // as sync writes it
 	f.tree = treeB
 	rows, _ := compute(t, in)
 	want(t, states(t, rows, "x", "claude"), OK)
@@ -296,6 +297,7 @@ func TestStatusNoManifestOnlyUnmanaged(t *testing.T) {
 func TestStatusRefInSource(t *testing.T) {
 	in, f, _ := fixture(t)
 	in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/r//skills/x@" + commitA}
+	lockRef(in, commitA)
 	f.tree = treeB
 	rows, _ := compute(t, in)
 	want(t, states(t, rows, "x", "claude"), OK)
@@ -426,5 +428,30 @@ func TestStatusBehindOnDemandPointsAtUpdate(t *testing.T) {
 		if r.Skill == "x" && r.Target == "claude" && !strings.Contains(r.Detail, "cali update --apply") {
 			t.Fatalf("detail = %q, want a hint to run cali update --apply", r.Detail)
 		}
+	}
+}
+
+func lockRef(in Input, ref string) {
+	e := in.Lock.Skills["x"]
+	e.Ref = ref
+	in.Lock.Skills["x"] = e
+}
+
+// CALI-19 machine 2: a ref changed in cali.yaml used to show "ok" while sync
+// and update both knew better. Status names it and says the command.
+func TestStatusRefChangedAndSourceChanged(t *testing.T) {
+	in, _, _ := fixture(t)
+	in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/r//skills/x", Ref: "v1"}
+	rows, _ := compute(t, in)
+	want(t, states(t, rows, "x", "claude"), RefChanged)
+	if d := rows[0].Detail; !strings.Contains(d, "cali update --apply") {
+		t.Fatalf("detail = %q", d)
+	}
+
+	in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/other//skills/x"}
+	rows, _ = compute(t, in)
+	want(t, states(t, rows, "x", "claude"), SourceChanged)
+	if d := rows[0].Detail; !strings.Contains(d, "cali remove") {
+		t.Fatalf("detail = %q", d)
 	}
 }
