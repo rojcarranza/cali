@@ -489,7 +489,7 @@ func TestUpdateNotLockedExitsNonZero(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"update"}, {"update", "--json"}, {"update", "--apply"}} {
-		if code, out, errs := run(args...); code != 1 || !strings.Contains(errs, "y: not locked, run cali sync\n") {
+		if code, out, errs := run(args...); code != 1 || !strings.Contains(out, "not locked, run cali sync") {
 			t.Fatalf("%v: code=%d out=%q err=%q", args, code, out, errs)
 		}
 	}

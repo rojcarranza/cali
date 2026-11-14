@@ -38,22 +38,32 @@ type Options struct {
 // Proposal is the planned update of every selected skill, and the options
 // Apply resolves conflicts with.
 type Proposal struct {
-	Skills   []SkillPlan
-	Opts     Options
-	flags    string // scope flags (-g, --manifest) for the printed resolve commands
-	unlocked bool   // a selected manifest skill is not locked; Plan noted it
+	Skills []SkillPlan
+	Opts   Options
+	flags  string // scope flags (-g, --manifest) for the printed resolve commands
 }
 
-// SkillPlan is one skill: Noop when upstream did not change its folder,
-// BaseLost when the pristine copy of the locked tree is gone, Problem when
-// its ref or folder is not found upstream or its folder fails validation (the
-// skill is skipped).
+// Outcome is what an update does to one skill. Plan sets it once; the text
+// and JSON output and Apply only read it.
+type Outcome string
+
+const (
+	Unlocked   Outcome = "unlocked"   // in cali.yaml but not in cali.lock: run cali sync
+	Skipped    Outcome = "skipped"    // its ref or folder is gone upstream, or the folder fails validation
+	UpToDate   Outcome = "up-to-date" // same folder, same ref: nothing changes
+	RefOnly    Outcome = "ref-only"   // same folder at a new ref: only the lock changes
+	BaseLost   Outcome = "base-lost"  // the pristine copy of the locked tree is gone
+	Conflicted Outcome = "conflict"   // upstream changed files the folder also changed
+	Advance    Outcome = "advance"    // upstream changed the folder; it applies without conflicts
+)
+
+// SkillPlan is one skill and its Outcome. Problem says why for Skipped and
+// Unlocked.
 type SkillPlan struct {
 	Name                                   string
+	Outcome                                Outcome
 	Problem                                string
 	FromCommit, ToCommit, FromTree, ToTree string
-	BaseLost                               bool
-	Noop                                   bool
 	Targets                                []TargetPlan
 	base, theirs                           skillfs.Tree
 	ref, fromRef                           string       // effective manifest ref (written to the lock) and the locked one
@@ -148,8 +158,7 @@ func Plan(ctx context.Context, d install.Deps, o Options) (Proposal, error) {
 		// update never moves a skill to another origin or path.
 		e, ok := l.Skills[n]
 		if !ok {
-			_, _ = fmt.Fprintf(note, "%s: not locked, run cali sync\n", n)
-			p.unlocked = true
+			p.Skills = append(p.Skills, SkillPlan{Name: n, Outcome: Unlocked, Problem: "not locked, run cali sync"})
 			continue
 		}
 		if !source.SameURL(e.Source, spec.URL, opts) || e.Path != strings.Trim(spec.Path, "/") {
@@ -179,18 +188,21 @@ func Plan(ctx context.Context, d install.Deps, o Options) (Proposal, error) {
 			return Proposal{}, fmt.Errorf("skill %s: %w", n, err)
 		}
 		if err != nil {
-			p.Skills = append(p.Skills, SkillPlan{Name: n, Problem: err.Error(), FromCommit: e.Commit, FromTree: e.Tree})
+			p.Skills = append(p.Skills, SkillPlan{Name: n, Outcome: Skipped, Problem: err.Error(), FromCommit: e.Commit, FromTree: e.Tree})
 			continue
 		}
 		sp := SkillPlan{Name: n, FromCommit: e.Commit, ToCommit: commit, FromTree: e.Tree, ref: ref, fromRef: e.Ref, lockCommit: install.LockCommit(repo, commit)}
 		if sp.ToTree, err = repo.TreeSHA(commit, e.Path); err != nil && !errors.Is(err, gitx.ErrNotFound) {
 			return Proposal{}, fmt.Errorf("skill %s: %w", n, err)
 		} else if err != nil {
-			p.Skills = append(p.Skills, SkillPlan{Name: n, Problem: err.Error(), FromCommit: e.Commit, FromTree: e.Tree})
+			p.Skills = append(p.Skills, SkillPlan{Name: n, Outcome: Skipped, Problem: err.Error(), FromCommit: e.Commit, FromTree: e.Tree})
 			continue
 		}
 		if sp.ToTree == e.Tree {
-			sp.Noop = true
+			sp.Outcome = UpToDate
+			if ref != e.Ref {
+				sp.Outcome = RefOnly
+			}
 			p.Skills = append(p.Skills, sp)
 			continue
 		}
@@ -200,13 +212,17 @@ func Plan(ctx context.Context, d install.Deps, o Options) (Proposal, error) {
 		}
 		theirs, err := install.ExportTree(repo, sp.ToTree, n)
 		if errors.Is(err, skillfs.ErrInvalid) { // as in sync: skip this skill, not the whole update
-			p.Skills = append(p.Skills, SkillPlan{Name: n, Problem: err.Error(), FromCommit: e.Commit, FromTree: e.Tree})
+			p.Skills = append(p.Skills, SkillPlan{Name: n, Outcome: Skipped, Problem: err.Error(), FromCommit: e.Commit, FromTree: e.Tree})
 			continue
 		}
 		if err != nil {
 			return Proposal{}, err
 		}
-		sp.BaseLost, sp.base, sp.theirs = !ok, base, theirs
+		sp.base, sp.theirs = base, theirs
+		sp.Outcome = Advance
+		if !ok {
+			sp.Outcome = BaseLost
+		}
 		for _, tg := range m.TargetsFor(n) {
 			dir, err := targets.Dir(tg, loc.Scope, loc.Root, d.Dirs.Home)
 			if err != nil {
@@ -227,18 +243,21 @@ func Plan(ctx context.Context, d install.Deps, o Options) (Proposal, error) {
 				if tp.ours, err = skillfs.ReadDir(tp.Dir); err != nil {
 					return Proposal{}, err
 				}
-				if sp.BaseLost {
+				if sp.Outcome == BaseLost {
 					break
 				}
 				if tp.Files, err = decide(base, tp.ours, theirs); err != nil {
 					return Proposal{}, fmt.Errorf("skill %s (%s): %w", n, tg, err)
 				}
 			}
-			if sp.BaseLost {
+			if sp.Outcome == BaseLost {
 				sp.lost = append(sp.lost, tp)
 			} else {
 				sp.Targets = append(sp.Targets, tp)
 			}
+		}
+		if sp.Outcome == Advance && sp.conflicts() > 0 {
+			sp.Outcome = Conflicted
 		}
 		p.Skills = append(p.Skills, sp)
 	}
@@ -316,11 +335,17 @@ func decide(base, ours, theirs skillfs.Tree) ([]FileDecision, error) {
 func (p Proposal) Conflicts() int {
 	n := 0
 	for _, s := range p.Skills {
-		for _, t := range s.Targets {
-			for _, f := range t.Files {
-				if f.Action == merge.Conflicted {
-					n++
-				}
+		n += s.conflicts()
+	}
+	return n
+}
+
+func (s SkillPlan) conflicts() int {
+	n := 0
+	for _, t := range s.Targets {
+		for _, f := range t.Files {
+			if f.Action == merge.Conflicted {
+				n++
 			}
 		}
 	}
@@ -330,11 +355,18 @@ func (p Proposal) Conflicts() int {
 // Skipped reports whether a skill was skipped: its ref or folder is gone
 // upstream, its folder fails validation, or it is not locked.
 func (p Proposal) Skipped() bool {
-	return p.unlocked || slices.ContainsFunc(p.Skills, func(s SkillPlan) bool { return s.Problem != "" })
+	return slices.ContainsFunc(p.Skills, func(s SkillPlan) bool { return s.Outcome == Skipped || s.Outcome == Unlocked })
 }
 
 // baseLostHint is what dry run and apply say for a lost base: sync can often rebuild it.
 const baseLostHint = "base lost: run cali sync to rebuild it; if sync reports base-lost, use --take-upstream"
+
+func refName(r string) string {
+	if r == "" {
+		return "(default)"
+	}
+	return r
+}
 
 func short(c string) string {
 	if c == "" {
@@ -360,14 +392,18 @@ func (p Proposal) WriteText(w io.Writer) error {
 	g := p.flags
 	n := 0
 	for _, s := range p.Skills {
-		switch {
-		case s.Problem != "":
+		switch s.Outcome {
+		case Skipped, Unlocked:
 			fmt.Fprintf(&b, "%s: skipped: %s\n", s.Name, render.Sanitize(s.Problem))
 			continue
-		case s.Noop:
+		case UpToDate:
 			fmt.Fprintf(&b, "%s: up to date\n", s.Name)
 			continue
-		case s.BaseLost:
+		case RefOnly:
+			n++
+			fmt.Fprintf(&b, "%s: ref %s -> %s, same files; only cali.lock changes\n", s.Name, refName(s.fromRef), refName(s.ref))
+			continue
+		case BaseLost:
 			n++
 			fmt.Fprintf(&b, "%s: %s\n", s.Name, baseLostHint)
 			continue
@@ -446,7 +482,8 @@ type jsonSkill struct {
 	Problem  string       `json:"problem,omitempty"`
 	From     string       `json:"from"`
 	To       string       `json:"to"`
-	Noop     bool         `json:"noop"`
+	Outcome  Outcome      `json:"outcome"`
+	Noop     bool         `json:"noop"` // outcome is up-to-date
 	BaseLost bool         `json:"base_lost"`
 	Targets  []jsonTarget `json:"targets"`
 }
@@ -455,7 +492,7 @@ type jsonSkill struct {
 func (p Proposal) WriteJSON(w io.Writer) error {
 	skills := []jsonSkill{}
 	for _, s := range p.Skills {
-		js := jsonSkill{Name: s.Name, Problem: s.Problem, From: s.FromCommit, To: s.ToCommit, Noop: s.Noop, BaseLost: s.BaseLost, Targets: []jsonTarget{}}
+		js := jsonSkill{Name: s.Name, Problem: s.Problem, From: s.FromCommit, To: s.ToCommit, Outcome: s.Outcome, Noop: s.Outcome == UpToDate, BaseLost: s.Outcome == BaseLost, Targets: []jsonTarget{}}
 		for _, t := range s.Targets {
 			jt := jsonTarget{Target: t.Target, Dir: t.Dir, Missing: t.Missing, Files: []jsonFile{}}
 			for _, f := range t.Files {

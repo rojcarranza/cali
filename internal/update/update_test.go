@@ -229,7 +229,7 @@ func TestNoSubtreeChangeIsNoop(t *testing.T) {
 	git(t, f.repo, "add", ".")
 	git(t, f.repo, "commit", "-q", "-m", "readme")
 	p := f.plan(t)
-	if len(p.Skills) != 1 || !p.Skills[0].Noop || p.Skills[0].FromTree != p.Skills[0].ToTree || p.Skills[0].Targets != nil {
+	if len(p.Skills) != 1 || p.Skills[0].Outcome != UpToDate || p.Skills[0].FromTree != p.Skills[0].ToTree || p.Skills[0].Targets != nil {
 		t.Fatalf("proposal = %+v", p)
 	}
 	var out bytes.Buffer
@@ -314,7 +314,7 @@ func TestPlanBaseLost(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := f.plan(t)
-	if len(p.Skills) != 1 || !p.Skills[0].BaseLost || p.Skills[0].Noop || p.Skills[0].Targets != nil {
+	if len(p.Skills) != 1 || p.Skills[0].Outcome != BaseLost || p.Skills[0].Targets != nil {
 		t.Fatalf("proposal = %+v", p)
 	}
 	var out bytes.Buffer
@@ -343,7 +343,7 @@ func TestPlanKeepsGoingWhenOneFolderIsGoneUpstream(t *testing.T) {
 
 	p := f.plan(t)
 	if len(p.Skills) != 2 || p.Skills[0].Name != "x" || !strings.Contains(p.Skills[0].Problem, "not found") ||
-		p.Skills[1].Name != "y" || p.Skills[1].Problem != "" || p.Skills[1].Noop {
+		p.Skills[1].Name != "y" || p.Skills[1].Outcome == Skipped {
 		t.Fatalf("proposal = %+v", p)
 	}
 	var out bytes.Buffer
@@ -383,7 +383,7 @@ func TestPlanSkipsSkillWithInvalidUpstreamFolder(t *testing.T) {
 
 	p := f.plan(t)
 	if len(p.Skills) != 2 || p.Skills[0].Name != "x" || p.Skills[0].Problem == "" ||
-		p.Skills[1].Name != "y" || p.Skills[1].Problem != "" || p.Skills[1].Noop {
+		p.Skills[1].Name != "y" || p.Skills[1].Outcome == Skipped {
 		t.Fatalf("proposal = %+v", p)
 	}
 	var out bytes.Buffer

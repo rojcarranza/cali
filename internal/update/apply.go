@@ -67,21 +67,21 @@ func Apply(ctx context.Context, d install.Deps, p Proposal, prompt Prompter) err
 	var kept, open []string
 	for _, s := range p.Skills {
 		switch {
-		case s.Problem != "":
+		case s.Outcome == Skipped || s.Outcome == Unlocked:
 			kept = append(kept, s.Name+": skipped: "+render.Sanitize(s.Problem))
 			continue
-		case s.Noop:
-			if s.ref != s.fromRef {
-				refOnly = append(refOnly, s) // same folder at the new ref: only the lock changes
-			}
+		case s.Outcome == UpToDate:
 			continue
-		case s.BaseLost && o.KeepMine:
+		case s.Outcome == RefOnly:
+			refOnly = append(refOnly, s) // same folder at the new ref: only the lock changes
+			continue
+		case s.Outcome == BaseLost && o.KeepMine:
 			kept = append(kept, s.Name+": base lost, kept the installed folder")
 			continue
-		case s.BaseLost && !o.TakeUpstream:
+		case s.Outcome == BaseLost && !o.TakeUpstream:
 			open = append(open, "  "+s.Name+": "+baseLostHint)
 			continue
-		case s.BaseLost:
+		case s.Outcome == BaseLost:
 			for _, tp := range s.lost {
 				jobs = append(jobs, job{skill: s.Name, target: tp.Target, dir: tp.Dir, exists: !tp.Missing, ours: tp.ours, next: s.theirs, lost: true})
 			}
@@ -229,6 +229,9 @@ func Apply(ctx context.Context, d install.Deps, p Proposal, prompt Prompter) err
 	}
 	for _, s := range advanced {
 		_, _ = fmt.Fprintf(out, "updated %s %s -> %s\n", s.Name, short(s.FromCommit), short(s.ToCommit))
+	}
+	for _, s := range refOnly {
+		_, _ = fmt.Fprintf(out, "updated %s ref %s -> %s (lock only)\n", s.Name, refName(s.fromRef), refName(s.ref))
 	}
 	for _, k := range kept {
 		_, _ = fmt.Fprintf(out, "kept %s\n", k)
