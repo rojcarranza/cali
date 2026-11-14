@@ -89,7 +89,9 @@ func TestApplyRefOnlyWritesLockOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = out
+	if want := "updated x ref (default) -> v1 (lock only)\n"; out != want {
+		t.Fatalf("apply output = %q, want %q", out, want)
+	}
 	if got := f.lock(t).Skills["x"].Ref; got != "v1" {
 		t.Fatalf("lock ref = %q, want v1", got)
 	}

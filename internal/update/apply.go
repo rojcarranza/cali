@@ -230,6 +230,9 @@ func Apply(ctx context.Context, d install.Deps, p Proposal, prompt Prompter) err
 	for _, s := range advanced {
 		_, _ = fmt.Fprintf(out, "updated %s %s -> %s\n", s.Name, short(s.FromCommit), short(s.ToCommit))
 	}
+	for _, s := range refOnly {
+		_, _ = fmt.Fprintf(out, "updated %s ref %s -> %s (lock only)\n", s.Name, refName(s.fromRef), refName(s.ref))
+	}
 	for _, k := range kept {
 		_, _ = fmt.Fprintf(out, "kept %s\n", k)
 	}
