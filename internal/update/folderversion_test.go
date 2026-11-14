@@ -17,7 +17,7 @@ import (
 func (f fx) moveLock(t *testing.T) SkillPlan {
 	t.Helper()
 	sp := f.plan(t).Skills[0]
-	if sp.Noop {
+	if sp.Outcome == UpToDate {
 		t.Fatal("upstream did not move")
 	}
 	if err := store.Put(f.d.Dirs.Data, sp.ToTree, sp.theirs); err != nil {
@@ -44,7 +44,7 @@ func TestUpdateBringsUneditedBehindFolderToLock(t *testing.T) {
 	f.upstream(t, map[string]string{"SKILL.md": skillMD("x", lines("new", 1, 6))})
 	sp := f.moveLock(t)
 	p := f.plan(t)
-	if p.Skills[0].Noop {
+	if p.Skills[0].Outcome == UpToDate {
 		t.Fatal("a folder behind the lock was planned as up to date")
 	}
 	if _, err := f.apply(t, Options{}, nil); err != nil {
@@ -84,7 +84,7 @@ func TestEditedFolderBehindLockStillResolves(t *testing.T) {
 	f := codeReview(t) // folder edited from version one; upstream is at two
 	f.moveLock(t)      // the lock moves on without this folder
 	p := f.plan(t)
-	if p.Skills[0].Noop {
+	if p.Skills[0].Outcome == UpToDate {
 		t.Fatal("an edited folder behind the lock was planned as up to date")
 	}
 	if len(p.Skills[0].Targets) != 1 || p.Conflicts() == 0 {
