@@ -79,7 +79,7 @@ func TestCatalogDefaultsToAlwaysAndPrintsText(t *testing.T) {
 		t.Fatalf("catalog: %d %q", code, errs)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 2 || fields(lines[0]) != "NAME LOAD LOADED DESCRIPTION" || fields(lines[1]) != "x always yes X." {
+	if len(lines) != 2 || fields(lines[0]) != "NAME LOAD LOADED STATE DESCRIPTION" || fields(lines[1]) != "x always yes ok X." {
 		t.Fatalf("out = %q", out)
 	}
 }

@@ -136,6 +136,7 @@ func TestStatusOutdatedOnlyWhenSubtreeChanged(t *testing.T) {
 func TestStatusPinnedCommitNeverOutdated(t *testing.T) {
 	in, f, _ := fixture(t)
 	in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/r//skills/x", Ref: commitA}
+	lockRef(in, commitA) // as sync writes it
 	f.tree = treeB
 	rows, _ := compute(t, in)
 	want(t, states(t, rows, "x", "claude"), OK)
@@ -296,6 +297,7 @@ func TestStatusNoManifestOnlyUnmanaged(t *testing.T) {
 func TestStatusRefInSource(t *testing.T) {
 	in, f, _ := fixture(t)
 	in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/r//skills/x@" + commitA}
+	lockRef(in, commitA)
 	f.tree = treeB
 	rows, _ := compute(t, in)
 	want(t, states(t, rows, "x", "claude"), OK)
@@ -312,8 +314,8 @@ func TestStatusRefInSource(t *testing.T) {
 
 func TestStatusOddManagedFolderIsARow(t *testing.T) {
 	for _, tc := range []struct{ name, detail string }{
-		{"symlink", "symlink, not managed by Cali"},
-		{"file", "not a directory"},
+		{"symlink", "symlink, not managed by Cali; move it aside"},
+		{"file", "not a directory; move it aside"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in, _, _ := fixture(t)
@@ -344,6 +346,54 @@ func TestStatusOddManagedFolderIsARow(t *testing.T) {
 	}
 }
 
+// A symlink where the folder should be gets the same state every other
+// command names from the lock and the store, not always "modified".
+func TestStatusSymlinkFolderFollowsTheLock(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(in *Input)
+		want   State
+		detail string
+	}{
+		{"locked", func(in *Input) {}, Modified, "symlink, not managed by Cali; move it aside"},
+		{"not locked", func(in *Input) { delete(in.Lock.Skills, "x") }, Unlocked, "symlink, not managed by Cali; move it aside"},
+		{"source changed", func(in *Input) {
+			in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/other//skills/x"}
+		}, SourceChanged, "symlink, not managed by Cali; move it aside"},
+		{"ref changed", func(in *Input) {
+			in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/r//skills/x@v2"}
+		}, RefChanged, "symlink, not managed by Cali; move it aside"},
+		{"stored copy gone", func(in *Input) {
+			if err := os.RemoveAll(in.DataDir); err != nil {
+				t.Fatal(err)
+			}
+		}, BaseLost, "symlink, not managed by Cali; move it aside"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in, f, _ := fixture(t)
+			f.commit, f.tree = "", ""
+			final := filepath.Join(in.Root, ".claude", "skills", "x")
+			if err := os.RemoveAll(final); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(t.TempDir(), final); err != nil {
+				t.Skip("symlinks unavailable:", err)
+			}
+			tc.change(&in)
+			rows, _ := compute(t, in)
+			got := states(t, rows, "x", "claude")
+			if len(got) == 0 || got[0] != tc.want {
+				t.Fatalf("states = %v, want %v first", got, tc.want)
+			}
+			for _, r := range rows {
+				if r.Skill == "x" && r.Detail != tc.detail {
+					t.Fatalf("detail = %q, want %q", r.Detail, tc.detail)
+				}
+			}
+		})
+	}
+}
+
 func TestStatusUnreadableManagedFolderIsARow(t *testing.T) {
 	in, _, _ := fixture(t)
 	in.Manifest.Skills["y"] = manifest.Skill{Source: "https://github.com/o/r//skills/y"}
@@ -357,7 +407,7 @@ func TestStatusUnreadableManagedFolderIsARow(t *testing.T) {
 	want(t, states(t, rows, "x", "claude"), Modified)
 	want(t, states(t, rows, "y", "claude"), Missing)
 	for _, r := range rows {
-		if r.Skill == "x" && r.Detail != "skill contains a symlink: notes" {
+		if r.Skill == "x" && r.Detail != "skill contains a symlink: notes; move it aside" {
 			t.Fatalf("detail = %q", r.Detail)
 		}
 	}
@@ -426,5 +476,30 @@ func TestStatusBehindOnDemandPointsAtUpdate(t *testing.T) {
 		if r.Skill == "x" && r.Target == "claude" && !strings.Contains(r.Detail, "cali update --apply") {
 			t.Fatalf("detail = %q, want a hint to run cali update --apply", r.Detail)
 		}
+	}
+}
+
+func lockRef(in Input, ref string) {
+	e := in.Lock.Skills["x"]
+	e.Ref = ref
+	in.Lock.Skills["x"] = e
+}
+
+// CALI-19 machine 2: a ref changed in cali.yaml used to show "ok" while sync
+// and update both knew better. Status names it and says the command.
+func TestStatusRefChangedAndSourceChanged(t *testing.T) {
+	in, _, _ := fixture(t)
+	in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/r//skills/x", Ref: "v1"}
+	rows, _ := compute(t, in)
+	want(t, states(t, rows, "x", "claude"), RefChanged)
+	if d := rows[0].Detail; !strings.Contains(d, "cali update --apply") {
+		t.Fatalf("detail = %q", d)
+	}
+
+	in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/other//skills/x"}
+	rows, _ = compute(t, in)
+	want(t, states(t, rows, "x", "claude"), SourceChanged)
+	if d := rows[0].Detail; !strings.Contains(d, "run cali remove x, then cali add") {
+		t.Fatalf("detail = %q", d)
 	}
 }

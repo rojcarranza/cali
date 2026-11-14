@@ -243,7 +243,7 @@ func TestMixedChoiceAdvancesLockAndShowsModified(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, _, err := status.Compute(context.Background(), status.Input{Scope: targets.Project, Root: loc.Root, Home: f.d.Dirs.Home,
-		DataDir: f.d.Dirs.Data, Manifest: m, Lock: l, Offline: true})
+		DataDir: f.d.Dirs.Data, Manifest: m, Lock: l, Offline: true, SourceOptions: source.Options{AllowFile: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -640,13 +640,18 @@ func TestApplyRefChangeWritesNewRef(t *testing.T) {
 	}
 }
 
-func TestPlanRefusesPathChange(t *testing.T) {
+// Intent (CALI-19 machine 2): a source or path change skips that skill with the
+// words sync and status use, and the other skills still update.
+func TestPlanSkipsSkillWhosePathChanged(t *testing.T) {
 	f := setup(t, "x", map[string]string{"SKILL.md": skillMD("x", "one\n")})
 	f.editScope(t, func(s *manifest.Skill) { s.Source = "file://" + filepath.ToSlash(f.repo) + "//skills/other" }, nil)
-	_, err := Plan(context.Background(), f.d, Options{})
-	want := "x: source or path changed in cali.yaml; run cali remove x and cali add again"
-	if err == nil || err.Error() != want {
-		t.Fatalf("err = %v, want %q", err, want)
+	p, err := Plan(context.Background(), f.d, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "cali.yaml names another source or path than cali.lock; run cali remove x, then cali add"
+	if len(p.Skills) != 1 || p.Skills[0].Outcome != Skipped || p.Skills[0].Problem != want || !p.Skipped() {
+		t.Fatalf("proposal = %+v, want x skipped with %q", p.Skills, want)
 	}
 }
 
