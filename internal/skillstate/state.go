@@ -130,7 +130,6 @@ type Rule struct {
 	Next    Command         // the command the agent hint names; it must Fix or Force this state
 	NextRun string          // that command as the agent hint prints it; <skill> stands for the skill
 	Resting bool            // a state a skill may rest in: no finding, no way out needed
-	Finding bool            // status --exit-code counts it
 	Acts    map[Command]Act // status is always Pass or Keep: it only reads
 	Why     string          // why sync, update or load keep or refuse, said once for every command
 }
@@ -142,28 +141,28 @@ func acts(sync, update, remove, load Act) map[Command]Act {
 // Table is the state-by-command table.
 var Table = map[Name]Rule{
 	Healthy: {Label: "ok", Resting: true, Acts: acts(Pass, Pass, Fix, Pass)},
-	Missing: {Label: "missing", Next: Sync, NextRun: "cali sync", Finding: true,
+	Missing: {Label: "missing", Next: Sync, NextRun: "cali sync",
 		Acts: acts(Fix, Pass, Fix, Fix)},
-	Idle: {Label: "on-demand", Finding: true, Resting: true, // a skill loaded when an agent needs it: no hint
+	Idle: {Label: "on-demand", Resting: true, // a skill loaded when an agent needs it: no hint
 		Acts: acts(Pass, Pass, Fix, Fix)},
-	Behind: {Label: "behind", Detail: "no edits, written from an older version; run cali sync", Next: Sync, NextRun: "cali sync", Finding: true,
+	Behind: {Label: "behind", Detail: "no edits, written from an older version; run cali sync", Next: Sync, NextRun: "cali sync",
 		Acts: acts(Fix, Fix, Fix, Keep), Why: "no edits, written from an older version; run cali sync"},
-	BehindOnDemand: {Label: "behind", Detail: "no edits, written from an older version; run cali update --apply", Next: Update, NextRun: "cali update --apply", Finding: true,
+	BehindOnDemand: {Label: "behind", Detail: "no edits, written from an older version; run cali update --apply", Next: Update, NextRun: "cali update --apply",
 		Acts: acts(Pass, Fix, Fix, Keep), Why: "no edits, written from an older version; run cali update --apply"},
-	Modified: {Label: "modified", Next: Update, NextRun: "cali update", Finding: true, Resting: true,
+	Modified: {Label: "modified", Next: Update, NextRun: "cali update", Resting: true,
 		Acts: acts(Keep, Fix, Force, Keep), Why: "modified"},
-	BaseLost: {Label: "base-lost", Detail: "run cali sync", Next: Sync, NextRun: "cali sync", Finding: true,
+	BaseLost: {Label: "base-lost", Detail: "run cali sync", Next: Sync, NextRun: "cali sync",
 		Acts: acts(Fix, Fix, Force, Refuse), Why: "the stored copy of the locked version is gone; run cali sync"},
-	Unlocked: {Label: "unlocked", Detail: "not in cali.lock yet; run cali sync", Next: Sync, NextRun: "cali sync", Finding: true,
+	Unlocked: {Label: "unlocked", Detail: "not in cali.lock yet; run cali sync", Next: Sync, NextRun: "cali sync",
 		Acts: acts(Fix, Keep, Force, Refuse), Why: "not in cali.lock yet; run cali sync"},
 	Foreign: {Label: "unlocked", Detail: "a folder is there that differs from upstream; move it aside or run cali remove --force <skill>, then cali add", Next: Remove,
-		NextRun: "cali remove --force <skill>", Finding: true,
-		Acts: acts(Keep, Keep, Force, Refuse), Why: "unmanaged: a folder is there that differs from upstream; move it aside, or run cali remove --force <skill>, then cali add"},
-	RefChanged: {Label: "ref-changed", Detail: "cali.yaml names another ref than cali.lock; run cali update --apply", Next: Update, NextRun: "cali update --apply", Finding: true,
+		NextRun: "cali remove --force <skill>",
+		Acts:    acts(Keep, Keep, Force, Refuse), Why: "unmanaged: a folder is there that differs from upstream; move it aside, or run cali remove --force <skill>, then cali add"},
+	RefChanged: {Label: "ref-changed", Detail: "cali.yaml names another ref than cali.lock; run cali update --apply", Next: Update, NextRun: "cali update --apply",
 		Acts: acts(Keep, Fix, Fix, Pass), Why: "cali.yaml names another ref than cali.lock; run cali update --apply"},
 	SourceChanged: {Label: "source-changed", Detail: "cali.yaml names another source or path than cali.lock; run cali remove <skill>, then cali add", Next: Remove,
-		NextRun: "cali remove <skill>", Finding: true,
-		Acts: acts(Keep, Keep, Fix, Refuse), Why: "cali.yaml names another source or path than cali.lock; run cali remove <skill>, then cali add"},
+		NextRun: "cali remove <skill>",
+		Acts:    acts(Keep, Keep, Fix, Refuse), Why: "cali.yaml names another source or path than cali.lock; run cali remove <skill>, then cali add"},
 }
 
 // Names lists every state, for tests.

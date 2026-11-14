@@ -451,7 +451,7 @@ func TestStatusRefChangedAndSourceChanged(t *testing.T) {
 	in.Manifest.Skills["x"] = manifest.Skill{Source: "https://github.com/o/other//skills/x"}
 	rows, _ = compute(t, in)
 	want(t, states(t, rows, "x", "claude"), SourceChanged)
-	if d := rows[0].Detail; !strings.Contains(d, "cali remove") {
+	if d := rows[0].Detail; !strings.Contains(d, "run cali remove x, then cali add") {
 		t.Fatalf("detail = %q", d)
 	}
 }

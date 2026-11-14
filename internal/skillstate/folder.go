@@ -29,29 +29,35 @@ func Inspect(dataDir, dir, lockTree string) (Folder, error) {
 	if err != nil {
 		return Folder{}, err
 	}
+	// Pristine says whether the stored copy exists, for odd folders too, so
+	// every command names them modified rather than base-lost.
+	var pristine skillfs.Tree
+	havePristine := false
+	if lockTree != "" {
+		if pristine, havePristine, err = store.Get(dataDir, lockTree); err != nil {
+			return Folder{}, err
+		}
+	}
+	var have skillfs.Tree
+	odd := ""
 	switch {
 	case fi.Mode()&os.ModeSymlink != 0:
-		return Folder{Fact: FolderEdited, Odd: "symlink, not managed by Cali"}, nil
+		odd = "symlink, not managed by Cali"
 	case !fi.IsDir():
-		return Folder{Fact: FolderEdited, Odd: "not a directory"}, nil
+		odd = "not a directory"
+	default:
+		if have, err = skillfs.ReadDir(dir); err != nil {
+			// One unreadable folder (say a symlink inside it) must not hide every other row.
+			odd = render.Sanitize(err.Error())
+		}
 	}
-	have, err := skillfs.ReadDir(dir)
-	if err != nil {
-		// One unreadable folder (say a symlink inside it) must not hide every other row.
-		return Folder{Fact: FolderEdited, Odd: render.Sanitize(err.Error())}, nil
+	if odd != "" {
+		return Folder{Fact: FolderEdited, Odd: odd, Pristine: havePristine}, nil
 	}
-	f := Folder{Fact: FolderPresent, Tree: have}
-	if lockTree == "" {
+	f := Folder{Fact: FolderPresent, Tree: have, Pristine: havePristine}
+	if !havePristine {
 		return f, nil
 	}
-	pristine, ok, err := store.Get(dataDir, lockTree)
-	if err != nil {
-		return Folder{}, err
-	}
-	if !ok {
-		return f, nil
-	}
-	f.Pristine = true
 	if skillfs.Equal(have, pristine) {
 		f.Fact = FolderSame
 		return f, nil

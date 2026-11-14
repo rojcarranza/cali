@@ -154,3 +154,21 @@ func TestCatalogAndLoadAgreeOnAModifiedFolder(t *testing.T) {
 		t.Fatalf("status: %q", out)
 	}
 }
+
+// A symlink where the folder should be is modified in every command, never base-lost.
+func TestSymlinkFolderIsModifiedEverywhere(t *testing.T) {
+	_, project := addX(t)
+	dir := filepath.Join(project, ".claude", "skills", "x")
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), dir); err != nil {
+		t.Skip("no symlinks here")
+	}
+	if _, out, _ := run("catalog", "--json"); !strings.Contains(out, `"state": "modified"`) {
+		t.Fatalf("catalog: %q", out)
+	}
+	if code, out, _ := run("load", "x"); code != 1 || !strings.Contains(out, "kept x (claude): modified") {
+		t.Fatalf("load: %d %q", code, out)
+	}
+}

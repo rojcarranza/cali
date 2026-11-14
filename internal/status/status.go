@@ -121,7 +121,7 @@ func Compute(ctx context.Context, in Input) ([]Row, []deps.Warning, error) {
 				})
 				rule := skillstate.Table[r.Name]
 				if rule.Label != string(OK) {
-					r.States, r.Detail = append(r.States, State(rule.Label)), rule.Detail
+					r.States, r.Detail = append(r.States, State(rule.Label)), rule.DetailFor(name)
 				}
 			}
 			if outdated {

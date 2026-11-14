@@ -415,7 +415,7 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 				// Same rule as add: an unmanaged folder that differs is never taken over.
 				rep.Actions = append(rep.Actions, Action{Kind: "kept", Name: n, Target: tg, Detail: rule.WhyFor(n)})
 				unmanaged = true
-			case st == skillstate.Behind && rule.Acts[skillstate.Sync] == skillstate.Fix: // behind the lock with no edits: bring it forward
+			case st == skillstate.Behind: // behind the lock with no edits: bring it forward
 				skillJobs = append(skillJobs, job{name: n, target: tg, final: final, t: t, replace: f.Tree, isReplace: true})
 			case st == skillstate.Modified:
 				rep.Actions = append(rep.Actions, Action{Kind: "kept", Name: n, Target: tg, Detail: "modified"})
