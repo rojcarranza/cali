@@ -121,6 +121,8 @@ func Compute(ctx context.Context, in Input) ([]Row, []deps.Warning, error) {
 					}
 					if b.Edited {
 						r.States = append(r.States, Modified)
+					} else if sk.OnDemand() {
+						r.States, r.Detail = append(r.States, Behind), "no edits, written from an older version; run cali update --apply"
 					} else {
 						r.States, r.Detail = append(r.States, Behind), "no edits, written from an older version; run cali sync"
 					}

@@ -408,3 +408,23 @@ func TestStatusBehindNoEdits(t *testing.T) {
 	rows, _ = compute(t, in)
 	want(t, states(t, rows, "x", "claude"), Modified)
 }
+
+// sync does not touch a loaded on-demand skill, so a behind one points at update.
+func TestStatusBehindOnDemandPointsAtUpdate(t *testing.T) {
+	in, _, _ := fixture(t)
+	s := in.Manifest.Skills["x"]
+	s.Load = manifest.LoadOnDemand
+	in.Manifest.Skills["x"] = s
+	if err := store.Put(in.DataDir, treeB, skillfs.Tree{{Path: "SKILL.md", Data: []byte("---\nname: x\ndescription: D.\n---\nnewer\n")}}); err != nil {
+		t.Fatal(err)
+	}
+	in.Lock.Skills["x"] = lock.Entry{Source: "https://github.com/o/r", Path: "skills/x", Commit: commitA, Tree: treeB}
+	in.Offline = true
+	rows, _ := compute(t, in)
+	want(t, states(t, rows, "x", "claude"), Behind)
+	for _, r := range rows {
+		if r.Skill == "x" && r.Target == "claude" && !strings.Contains(r.Detail, "cali update --apply") {
+			t.Fatalf("detail = %q, want a hint to run cali update --apply", r.Detail)
+		}
+	}
+}

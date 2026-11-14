@@ -38,6 +38,11 @@ func readBases(dataDir string) (bases, error) {
 	if b.Folders == nil {
 		b.Folders = map[string]string{}
 	}
+	for f, t := range b.Folders {
+		if checkTree(t) != nil {
+			delete(b.Folders, f)
+		}
+	}
 	return b, nil
 }
 
@@ -153,7 +158,7 @@ func FolderBase(dataDir, folder string, have skillfs.Tree, lockTree string) (Bas
 	}
 	if rec, ok, err := GetBase(dataDir, folder); err != nil {
 		return Base{}, err
-	} else if ok && rec != lockTree {
+	} else if ok {
 		if t, ok, err := Get(dataDir, rec); err != nil {
 			return Base{}, err
 		} else if ok {

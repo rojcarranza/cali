@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rojcarranza/cali/internal/lock"
 	"github.com/rojcarranza/cali/internal/manifest"
 	"github.com/rojcarranza/cali/internal/skillfs"
+	"github.com/rojcarranza/cali/internal/store"
 )
 
 // onDemandEnv syncs skill x from a fixture repo as load: on-demand for both
@@ -150,5 +152,39 @@ func TestUnloadRefusesAnAlwaysSkill(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(e.project, ".claude", "skills", "x")); err != nil {
 		t.Fatal("the always skill was removed")
+	}
+}
+
+// The lock moved on in another home; a loaded folder with no edits to the
+// older version it was written from is not modified, so unload removes it.
+func TestUnloadRemovesBehindFolder(t *testing.T) {
+	e, _ := onDemandEnv(t)
+	if _, err := Load(context.Background(), e.deps, []string{"x"}); err != nil {
+		t.Fatal(err)
+	}
+	lp := filepath.Join(e.project, "cali.lock")
+	l, err := lock.Read(lp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const newer = "3333333333333333333333333333333333333333"
+	if err := store.Put(e.deps.Dirs.Data, newer, skillfs.Tree{{Path: "SKILL.md", Data: []byte("---\nname: x\ndescription: Newer.\n---\nnewer\n")}}); err != nil {
+		t.Fatal(err)
+	}
+	ent := l.Skills["x"]
+	ent.Tree = newer
+	l.Skills["x"] = ent
+	if err := lock.Write(lp, l); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := Unload(context.Background(), e.deps, []string{"x"})
+	if err != nil {
+		t.Fatalf("unload: rep=%+v err=%v", rep, err)
+	}
+	claude, copilot := folders(e)
+	for _, dir := range []string{claude, copilot} {
+		if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("behind folder %s not removed: %v", dir, err)
+		}
 	}
 }

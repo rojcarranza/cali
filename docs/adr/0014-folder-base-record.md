@@ -8,7 +8,7 @@ Cali assumed every installed folder was written from the version `cali.lock` pin
 
 ## Decision
 
-1. Matching, no new state. When a folder differs from the stored copy of the locked tree, Cali compares it with the other copies in `<data>/pristine`. An equal copy means the folder is behind with no edits: `status` reports `behind`, and `sync` replaces it with the locked version after a backup (`updated x (claude): behind, no edits; backup ...`). An edited folder is still never overwritten by `sync`.
+1. Matching, no new state. When a folder differs from the stored copy of the locked tree, Cali compares it with the other copies in `<data>/pristine`. An equal copy means the folder is behind with no edits: `status` reports `behind`, and `sync` replaces it with the locked version after a backup (`updated x (claude): behind, no edits; backup ...`). An edited folder is still never overwritten by `sync`. `sync` does not touch a loaded on-demand skill, so for one `status` points at `cali update --apply`, and `unload` removes a folder that is behind with no edits.
 2. Recording. Cali records the tree each folder was last written from in `<data>/bases.json`: `{"version": 1, "folders": {"<absolute folder path>": "<tree SHA>"}}`. Add, sync, update and load write it; remove, prune and unload delete the entry. `update` merges a folder from its recorded base rather than from the locked tree, and still plans a folder that is behind when upstream did not move, so an edited folder in the second home gets its conflict shown and resolvable.
 3. The base of a folder is chosen in this order: equal to the locked copy; the recorded tree (when its pristine copy exists); an equal stored copy; the locked copy, treated as edited.
 
