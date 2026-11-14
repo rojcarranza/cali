@@ -104,7 +104,7 @@ JSON, not YAML: the standard library can write it, so it adds no dependency and 
 
 - `<cache>/git/<host>/<owner>/<repo>.git`: one bare mirror per source, fetched with `git fetch`. Disposable.
 - `<data>/pristine/<tree-sha>/`: plain-file copy of the upstream skill folder for each tree SHA that is installed anywhere on this machine, shared by all scopes and targets. It is under `<data>`, not `<cache>`, because it is the merge base: a force-pushed upstream or a garbage-collected mirror must not destroy it. If it is missing (e.g. fresh machine), `sync` rebuilds it from the lock's `commit`; if the commit is gone upstream, Cali says so and the skill is reported `base-lost` (updates for it need `--take-upstream`).
-- A pristine dir is removed only by `remove`, and only when no lock on this machine still references that tree.
+- Pristine dirs are never deleted; see ADR 0005 and ADR 0014.
 
 ### Detecting state
 
