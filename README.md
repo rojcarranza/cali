@@ -42,7 +42,7 @@ cali list -g               # global skills
 cali list -a               # both, with a SCOPE column
 cali find acquire          # search the source repos of project and global skills
 cali show roj-explain-logic  # source, commit and install paths (falls back to global)
-cali status                # ok, modified (you edited it), or a newer upstream commit
+cali status                # ok, modified (you edited it), behind (no edits, older version), or a newer upstream commit
 ```
 
 ## Import the skills your Claude uses
@@ -68,7 +68,7 @@ The skill is backed up, deleted, and dropped from `cali.yaml`. Cali prints the b
 Commit `cali.yaml` and `cali.lock`. On another machine or a fresh clone:
 
 ```sh
-cali sync          # install everything in cali.yaml at the commits in cali.lock
+cali sync          # install everything in cali.yaml at the commits in cali.lock; an unedited older folder is backed up and replaced
 cali sync -g       # install this project's cali.yaml into your home folder, for every project
 cali sync --frozen # CI: fail instead of changing cali.lock
 cali sync --prune  # also delete installed skills you just dropped from cali.yaml (unmodified only, backed up first); plain sync forgets them, so prune on the same run
@@ -113,7 +113,7 @@ export CALI_DEFAULT_SOURCE=github:rojcarranza/agent-skills
 | `cali import claude` | Write Claude plugin skills into `cali.yaml`, pinned | `--skill`, `--all`, `--claude-dir` |
 | `cali find <query>` | Search source repos | `--offline`, `--json` |
 | `cali show <name>` | One skill's source, commit, paths | `--json` |
-| `cali status` | Edits, newer commits, missing skills | `--exit-code`, `--offline`, `--json`, `--target` |
+| `cali status` | Edits, folders behind the lock, newer commits, missing skills | `--exit-code`, `--offline`, `--json`, `--target` |
 | `cali remove <name>` | Back up and remove | `--force`, `--target` |
 | `cali doctor` | Folders each app reads; duplicates, leftovers, skipped names, Claude-only skills, unmet `cali-env` and `cali-tools` needs (`cali-tools: python3|python` accepts either) | `--exit-code`, `--json` |
 | `cali sync` | Install from `cali.yaml` / `cali.lock` | `--frozen`, `--prune`, `--target` |
