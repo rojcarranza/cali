@@ -12,7 +12,7 @@ Cali assumed every installed folder was written from the version `cali.lock` pin
 2. Recording. Cali records the tree each folder was last written from in `<data>/bases.json`: `{"version": 1, "folders": {"<absolute folder path>": "<tree SHA>"}}`. Add, sync, update and load write it; remove, prune and unload delete the entry. `update` merges a folder from its recorded base rather than from the locked tree, and still plans a folder that is behind when upstream did not move, so an edited folder in the second home gets its conflict shown and resolvable.
 3. The base of a folder is chosen in this order: equal to the locked copy; the recorded tree (when its pristine copy exists); an equal stored copy; the locked copy, treated as edited.
 
-The file is per machine and lives in `<data>`, not in `cali.lock`: the lock stays free of per-machine data and absolute paths (`internal/lock/lock.go`), and each home keeps its own folders. A missing or damaged file loses only step 2; step 1 still works. Pristine copies are never deleted, so a recorded base stays available.
+The file is per machine and lives in `<data>`, not in `cali.lock`: the lock stays free of per-machine data and absolute paths (`internal/lock/lock.go`), and each home keeps its own folders. A missing or damaged file loses only step 2; step 1 still works. Failing to write the record is a warning and never stops a folder change already under way. Pristine copies are never deleted, so a recorded base stays available.
 
 ## Consequences
 
