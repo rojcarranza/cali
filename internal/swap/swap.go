@@ -134,7 +134,7 @@ func (s *Swap) Aside(expect skillfs.Tree) error {
 	}
 	s.old, s.expect, s.step = old, expect, StepAside
 	s.save()
-	if cur, err := skillfs.ReadDir(old); err != nil || !skillfs.SameBytes(cur, expect) {
+	if !s.unchanged() {
 		if rerr := s.rename(old, s.Final); rerr != nil {
 			return fmt.Errorf("%s changed and could not be moved back; it is at %s: %w", s.Final, old, rerr)
 		}
@@ -147,7 +147,9 @@ func (s *Swap) Aside(expect skillfs.Tree) error {
 
 // Unchanged reports whether the old folder still holds exactly what Aside
 // checked, so a caller moving several folders can check all before removing one.
-func (s *Swap) Unchanged() bool {
+func (s *Swap) Unchanged() bool { return s.unchanged() }
+
+func (s *Swap) unchanged() bool {
 	cur, err := skillfs.ReadDir(s.old)
 	return err == nil && skillfs.SameBytes(cur, s.expect)
 }
@@ -186,7 +188,7 @@ func (s *Swap) Finish() (kept bool, err error) {
 	if err := fire(StepFinish, s); err != nil {
 		return false, err
 	}
-	if cur, err := skillfs.ReadDir(s.old); err != nil || !skillfs.SameBytes(cur, s.expect) {
+	if !s.unchanged() {
 		// Settled: the folder stays as a leftover that doctor lists and nothing deletes.
 		s.drop()
 		return true, nil

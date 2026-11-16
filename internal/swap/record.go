@@ -157,5 +157,5 @@ func Recover(dataDir string, rename func(string, string) error, out io.Writer) {
 
 // Leftover names a folder a swap left beside a skill folder.
 func Leftover(name string) bool {
-	return len(name) > 1 && (strings.HasPrefix(name, StagingPrefix) || strings.HasPrefix(name, OldPrefix))
+	return strings.HasPrefix(name, StagingPrefix) || strings.HasPrefix(name, OldPrefix)
 }
