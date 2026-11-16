@@ -216,6 +216,10 @@ func (s *Swap) Remove() (kept bool, err error) {
 // reached: the staged tree and a placed tree are removed, the old folder is
 // moved back. It never touches a folder it did not move.
 func (s *Swap) Undo() error {
+	defer func() {
+		s.drop()
+		s.staging, s.old, s.placed = "", "", false
+	}()
 	var errs []error
 	if s.staging != "" {
 		if err := os.RemoveAll(s.staging); err != nil {
@@ -224,9 +228,9 @@ func (s *Swap) Undo() error {
 	}
 	if s.placed {
 		if err := os.RemoveAll(s.Final); err != nil {
-			errs = append(errs, fmt.Errorf("remove %s failed, so the previous folder cannot go back: %w", s.Final, err))
+			errs = append(errs, fmt.Errorf("remove %s failed: %w", s.Final, err))
 			if s.old != "" {
-				errs = append(errs, fmt.Errorf("the previous folder is at %s", s.old))
+				errs = append(errs, fmt.Errorf("the previous folder cannot go back and is at %s", s.old))
 			}
 			return errors.Join(errs...)
 		}
@@ -234,12 +238,7 @@ func (s *Swap) Undo() error {
 	if s.old != "" {
 		if err := s.rename(s.old, s.Final); err != nil {
 			errs = append(errs, fmt.Errorf("restore %s failed, the previous folder is at %s: %w", s.Final, s.old, err))
-			return errors.Join(errs...)
 		}
 	}
-	if len(errs) == 0 {
-		s.drop()
-	}
-	s.staging, s.old, s.placed = "", "", false
 	return errors.Join(errs...)
 }
