@@ -4,13 +4,6 @@
 //
 // The steps run in order: Stage writes the new tree beside the folder, Aside
 // moves the old folder to a reserved .cali-old-* name and checks its bytes,
-// Unchanged reports whether the old folder still holds exactly what Aside
-// checked, so a caller moving several folders can check all before removing one.
-func (s *Swap) Unchanged() bool {
-	cur, err := skillfs.ReadDir(s.old)
-	return err == nil && skillfs.SameBytes(cur, s.expect)
-}
-
 // Place renames the staged tree into the folder's name, Finish removes the old
 // folder. A caller may skip steps (add has no old folder, remove has no new
 // tree) and may call Undo after any of them.
@@ -150,6 +143,13 @@ func (s *Swap) Aside(expect skillfs.Tree) error {
 		return fmt.Errorf("%s: %w", s.Final, ErrChanged)
 	}
 	return nil
+}
+
+// Unchanged reports whether the old folder still holds exactly what Aside
+// checked, so a caller moving several folders can check all before removing one.
+func (s *Swap) Unchanged() bool {
+	cur, err := skillfs.ReadDir(s.old)
+	return err == nil && skillfs.SameBytes(cur, s.expect)
 }
 
 // Place renames the staged tree to Final. Final must not exist.
