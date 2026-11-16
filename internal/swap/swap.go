@@ -134,7 +134,7 @@ func (s *Swap) Aside(expect skillfs.Tree) error {
 	}
 	s.old, s.expect, s.step = old, expect, StepAside
 	s.save()
-	if !s.unchanged() {
+	if !s.Unchanged() {
 		if rerr := s.rename(old, s.Final); rerr != nil {
 			return fmt.Errorf("%s changed and could not be moved back; it is at %s: %w", s.Final, old, rerr)
 		}
@@ -147,9 +147,7 @@ func (s *Swap) Aside(expect skillfs.Tree) error {
 
 // Unchanged reports whether the old folder still holds exactly what Aside
 // checked, so a caller moving several folders can check all before removing one.
-func (s *Swap) Unchanged() bool { return s.unchanged() }
-
-func (s *Swap) unchanged() bool {
+func (s *Swap) Unchanged() bool {
 	cur, err := skillfs.ReadDir(s.old)
 	return err == nil && skillfs.SameBytes(cur, s.expect)
 }
@@ -188,7 +186,7 @@ func (s *Swap) Finish() (kept bool, err error) {
 	if err := fire(StepFinish, s); err != nil {
 		return false, err
 	}
-	if !s.unchanged() {
+	if !s.Unchanged() {
 		// Settled: the folder stays as a leftover that doctor lists and nothing deletes.
 		s.drop()
 		return true, nil
@@ -201,6 +199,17 @@ func (s *Swap) Finish() (kept bool, err error) {
 	s.drop()
 	s.old = ""
 	return false, nil
+}
+
+// Remove finishes the swap as Finish does. When the old folder changed after
+// Aside it is put back, and the error is ErrChanged joined with any failure to
+// put it back, which names where the folder is.
+func (s *Swap) Remove() error {
+	kept, err := s.Finish()
+	if err != nil || !kept {
+		return err
+	}
+	return errors.Join(fmt.Errorf("%s: %w", s.Final, ErrChanged), s.Undo())
 }
 
 // Undo puts the folder back as it was before the swap, from whatever step it
