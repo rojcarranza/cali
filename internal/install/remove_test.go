@@ -3,6 +3,7 @@ package install
 import (
 	"bytes"
 	"context"
+	"github.com/rojcarranza/cali/internal/swap"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -171,8 +172,7 @@ func TestRemoveAbortsWhenFolderChangesDuringBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	final := filepath.Join(e.project, ".claude", "skills", "x")
-	afterBackup = func(dir string) { write(t, dir, "SKILL.md", "late edit\n") }
-	t.Cleanup(func() { afterBackup = nil })
+	asideHook(t, func(dir string) { write(t, dir, "SKILL.md", "late edit\n") })
 
 	err := Remove(context.Background(), e.deps, "x", false)
 	if err == nil || !strings.Contains(err.Error(), final) {
@@ -197,12 +197,11 @@ func TestRemoveLeavesEveryTargetWhenOneChangesDuringBackup(t *testing.T) {
 	}
 	claude := filepath.Join(e.project, ".claude", "skills", "x")
 	copilot := filepath.Join(e.project, ".github", "skills", "x")
-	afterBackup = func(dir string) {
+	asideHook(t, func(dir string) {
 		if dir == copilot {
 			write(t, dir, "SKILL.md", "late edit\n")
 		}
-	}
-	t.Cleanup(func() { afterBackup = nil })
+	})
 
 	if err := Remove(context.Background(), e.deps, "x", false); err == nil || !strings.Contains(err.Error(), copilot) {
 		t.Fatalf("err = %v, want abort naming %s", err, copilot)
@@ -234,15 +233,15 @@ func TestRemoveDoesNotMoveBackFoldersAlreadyDeleted(t *testing.T) {
 	}
 	claude := filepath.Join(e.project, ".claude", "skills", "x")
 	copilot := filepath.Join(e.project, ".github", "skills", "x")
-	afterBackup = func(dir string) {
+	asideHook(t, func(dir string) {
 		if dir == copilot { // the second delete fails: its files cannot be removed
 			if err := os.Chmod(dir, 0o555); err != nil {
 				t.Fatal(err)
 			}
 		}
-	}
+	})
 	t.Cleanup(func() {
-		afterBackup = nil
+		swap.Hook = nil
 		parent := filepath.Dir(copilot)
 		ents, _ := os.ReadDir(parent)
 		for _, en := range ents {
@@ -270,8 +269,7 @@ func TestRemoveAbortsOnLineEndingOnlyChangeDuringBackup(t *testing.T) {
 	}
 	final := filepath.Join(e.project, ".claude", "skills", "x")
 	crlf := strings.ReplaceAll(readFile(t, filepath.Join(final, "SKILL.md")), "\n", "\r\n")
-	afterBackup = func(dir string) { write(t, dir, "SKILL.md", crlf) }
-	t.Cleanup(func() { afterBackup = nil })
+	asideHook(t, func(dir string) { write(t, dir, "SKILL.md", crlf) })
 
 	if err := Remove(context.Background(), e.deps, "x", false); err == nil || !strings.Contains(err.Error(), final) {
 		t.Fatalf("err = %v, want abort naming %s", err, final)
@@ -337,4 +335,17 @@ func TestRemoveFinishesWhenTheVersionRecordCannotBeWritten(t *testing.T) {
 	if !strings.Contains(warn.String(), "warning: could not forget the version of") {
 		t.Fatalf("warnings = %q, want one about the record", warn.String())
 	}
+}
+
+// asideHook runs f with the folder about to be moved aside, which is just
+// after the remove backed it up.
+func asideHook(t *testing.T, f func(dir string)) {
+	t.Helper()
+	swap.Hook = func(step swap.Step, s *swap.Swap) error {
+		if step == swap.StepAside {
+			f(s.Final)
+		}
+		return nil
+	}
+	t.Cleanup(func() { swap.Hook = nil })
 }

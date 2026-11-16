@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rojcarranza/cali/internal/swap"
 )
 
 // Intent: SCR-14 piece 3, cali doctor flags duplicates, leftovers, skipped
@@ -149,5 +151,40 @@ func TestDoctorToolAlternatives(t *testing.T) {
 		if got := run(c.paths); (len(got) > 0) != c.fails {
 			t.Errorf("%s: findings %v", name, got)
 		}
+	}
+}
+
+// CALI-19 machine 3, fault 2: a folder a stopped run left beside a skill
+// folder was listed by nothing but update. doctor lists it, with the step the
+// record holds, and lists one that has no record too.
+func TestDoctorListsFoldersAStoppedSwapLeft(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	skill(t, home, ".claude/skills", "x", std("x"))
+	dir := filepath.Join(home, ".claude", "skills")
+	recorded := filepath.Join(dir, ".cali-old-111")
+	bare := filepath.Join(dir, ".cali-staging-222")
+	for _, p := range []string{recorded, bare} {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in := Input{Root: root, Home: home, Swaps: []swap.Pending{{Name: "x", Final: filepath.Join(dir, "x"), Old: recorded, Step: swap.StepPlace}}}
+	r := Run(in)
+	var got []string
+	for _, f := range r.Findings {
+		if f.Kind == "interrupted" {
+			got = append(got, f.Detail)
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("findings = %v, want two interrupted", r.Findings)
+	}
+	joined := strings.Join(got, "\n")
+	if !strings.Contains(joined, recorded+": left by a run that stopped after placing the new folder") ||
+		!strings.Contains(joined, bare+": left by an earlier run") {
+		t.Fatalf("details:\n%s", joined)
+	}
+	if !has(r, "interrupted:x") {
+		t.Fatalf("the recorded swap is not named by its skill: %v", kinds(r))
 	}
 }

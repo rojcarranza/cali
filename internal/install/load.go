@@ -15,6 +15,7 @@ import (
 	"github.com/rojcarranza/cali/internal/skillstate"
 	"github.com/rojcarranza/cali/internal/source"
 	"github.com/rojcarranza/cali/internal/store"
+	"github.com/rojcarranza/cali/internal/swap"
 	"github.com/rojcarranza/cali/internal/targets"
 )
 
@@ -164,20 +165,17 @@ func finish(d Deps, rep Report, err error) (Report, error) {
 // reported as loaded; a different one is kept, never overwritten, and Load
 // then returns ErrSkipped. The detail of a loaded action is the folder path.
 func Load(ctx context.Context, d Deps, names []string) (Report, error) {
+	d.Recover()
 	fs, err := loadFolders(ctx, d, names, false, true)
 	if err != nil {
 		return Report{}, err
-	}
-	rename := d.Rename
-	if rename == nil {
-		rename = os.Rename
 	}
 	var rep Report
 	for _, f := range fs {
 		_, err := os.Lstat(f.final)
 		switch {
 		case errors.Is(err, os.ErrNotExist):
-			if err := place(f.final, f.pristine, rename); err != nil {
+			if err := place(d.newSwap(f.name, f.final), f.pristine); err != nil {
 				return rep, err
 			}
 			d.setBase(f.final, f.tree)
@@ -206,6 +204,7 @@ func Load(ctx context.Context, d Deps, names []string) (Report, error) {
 // and Unload then returns ErrSkipped. A folder that is not there is reported
 // as not loaded.
 func Unload(ctx context.Context, d Deps, names []string) (Report, error) {
+	d.Recover()
 	fs, err := loadFolders(ctx, d, names, true, false)
 	if err != nil {
 		return Report{}, err
@@ -233,16 +232,19 @@ func Unload(ctx context.Context, d Deps, names []string) (Report, error) {
 			rep.Actions = append(rep.Actions, Action{Kind: "kept", Name: f.name, Target: f.target, Detail: "modified"})
 			continue
 		}
-		old, err := MoveAside(f.final, os.Rename)
-		if err != nil {
+		sw := d.newSwap(f.name, f.final)
+		if err := sw.Aside(have); err != nil {
+			if errors.Is(err, swap.ErrChanged) {
+				return rep, fmt.Errorf("%s changed while it was being unloaded; not removing it", f.final)
+			}
 			return rep, err
 		}
-		if now, err := skillfs.ReadDir(old); err != nil || !skillfs.SameBytes(now, have) {
-			_ = os.Rename(old, f.final)
-			return rep, fmt.Errorf("%s changed while it was being unloaded; not removing it", f.final)
-		}
-		if err := os.RemoveAll(old); err != nil {
-			return rep, fmt.Errorf("remove %s (moved to %s): %w", f.final, old, err)
+		if kept, err := sw.Finish(); err != nil || kept {
+			if err == nil {
+				_ = sw.Undo()
+				err = fmt.Errorf("%s changed while it was being unloaded; not removing it", f.final)
+			}
+			return rep, err
 		}
 		d.delBase(f.final)
 		rep.Actions = append(rep.Actions, Action{Kind: "unloaded", Name: f.name, Target: f.target})

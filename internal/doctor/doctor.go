@@ -10,6 +10,7 @@ import (
 
 	"github.com/rojcarranza/cali/internal/manifest"
 	"github.com/rojcarranza/cali/internal/skillfs"
+	"github.com/rojcarranza/cali/internal/swap"
 )
 
 // Input is what Run inspects. Managed holds the skill names each scope's
@@ -20,6 +21,8 @@ type Input struct {
 	Managed    struct{ Project, Global map[string]bool }
 	LookPath   func(string) (string, error)
 	Getenv     func(string) string
+	// Swaps are the folder swaps a stopped run recorded (swap.List); a swap folder with no record is still listed.
+	Swaps []swap.Pending
 }
 
 // Folder is one skills folder an app reads.
@@ -38,13 +41,20 @@ type App struct {
 	Folders []*Folder
 }
 
-// Finding is one problem. Kind is duplicate, leftover, skipped, claude-only or needs.
+// Finding is one problem. Kind is duplicate, leftover, interrupted, skipped, claude-only or needs.
 type Finding struct{ Kind, Skill, Detail string }
 
 // Report is the result of Run.
 type Report struct {
 	Apps     []App
 	Findings []Finding
+}
+
+// stopped says how far a recorded swap got.
+var stopped = map[swap.Step]string{
+	swap.StepStage: "after writing the new folder",
+	swap.StepAside: "after moving the old folder aside",
+	swap.StepPlace: "after placing the new folder",
 }
 
 // claudeOnly are SKILL.md keys Claude Code acts on and the Copilot apps ignore.
@@ -154,6 +164,42 @@ func Run(in Input) Report {
 					}
 				}
 			}
+		}
+	}
+
+	// Folders a stopped swap left (ADR 0016): the record says how far it got.
+	recs := map[string]swap.Pending{}
+	for _, p := range in.Swaps {
+		for _, path := range []string{p.Old, p.Staging} {
+			if path != "" {
+				recs[path] = p
+			}
+		}
+	}
+	listed := map[string]bool{}
+	interrupted := func(path string) {
+		if listed[path] {
+			return
+		}
+		listed[path] = true
+		p, ok := recs[path]
+		detail := path + ": left by an earlier run; it may hold the only copy of a folder, so check it and delete it"
+		if ok {
+			detail = path + ": left by a run that stopped " + stopped[p.Step] + "; cali sync, update, add or remove finishes or undoes it"
+		}
+		add("interrupted", p.Name, detail)
+	}
+	for _, f := range all {
+		ents, _ := os.ReadDir(f.Dir)
+		for _, e := range ents {
+			if swap.Leftover(e.Name()) {
+				interrupted(filepath.Join(f.Dir, e.Name()))
+			}
+		}
+	}
+	for path := range recs {
+		if _, err := os.Lstat(path); err == nil {
+			interrupted(path)
 		}
 	}
 

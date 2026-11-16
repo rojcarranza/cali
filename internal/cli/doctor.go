@@ -10,6 +10,7 @@ import (
 
 	"github.com/rojcarranza/cali/internal/doctor"
 	"github.com/rojcarranza/cali/internal/render"
+	"github.com/rojcarranza/cali/internal/swap"
 )
 
 func newDoctorCmd(out io.Writer, global *bool) *cobra.Command {
@@ -18,7 +19,7 @@ func newDoctorCmd(out io.Writer, global *bool) *cobra.Command {
 		Use:   "doctor",
 		Short: "Show the skill folders each app reads and flag problems",
 		Long: "Show the skill folders VS Code, JetBrains and Claude Code read, and flag duplicates,\n" +
-			"leftovers (not in cali.yaml), names VS Code skips, Claude-only skills and unmet declared needs\n" +
+			"leftovers (not in cali.yaml), swaps a stopped run left unfinished, names VS Code skips, Claude-only skills and unmet declared needs\n" +
 			"(metadata cali-env and cali-tools). It looks at the project and your home folder; with -g only at your home\n" +
 			"folder, which --windows-home points at the Windows home from WSL.",
 		Args: cobra.NoArgs,
@@ -27,7 +28,7 @@ func newDoctorCmd(out io.Writer, global *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			in := doctor.Input{Home: d.Dirs.Home, LookPath: exec.LookPath, Getenv: os.Getenv}
+			in := doctor.Input{Home: d.Dirs.Home, LookPath: exec.LookPath, Getenv: os.Getenv, Swaps: swap.List(d.Dirs.Data)}
 			if *global { // -g: personal folders only, in d.Dirs.Home (the Windows home with --windows-home)
 			} else if p, err := loadFrom(d, false); err != nil {
 				// e.g. run from the home folder: only the personal folders are checked
