@@ -149,6 +149,12 @@ func Remove(_ context.Context, d Deps, name string, force bool) error {
 		}
 		swaps = append(swaps, s)
 	}
+	// A folder changed after it moved aside stops the remove before any is deleted.
+	for _, s := range swaps {
+		if !s.Unchanged() {
+			return restore(fmt.Errorf("%s changed after it was backed up; not removing it", s.Final), swaps)
+		}
+	}
 	for i, s := range swaps {
 		kept, err := s.Finish()
 		if err != nil {

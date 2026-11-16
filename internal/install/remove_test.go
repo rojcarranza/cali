@@ -349,3 +349,39 @@ func asideHook(t *testing.T, f func(dir string)) {
 	}
 	t.Cleanup(func() { swap.Hook = nil })
 }
+
+// A folder that changes after it moved aside, while the next one is moved,
+// stops the remove before any is deleted.
+func TestRemoveChecksEveryFolderBeforeDeletingAny(t *testing.T) {
+	r := monorepo(t)
+	e := newEnv(t)
+	if _, err := Add(context.Background(), e.deps, AddRequest{Spec: fileURL(r) + "//skills/x", Targets: []string{"claude", "copilot"}}); err != nil {
+		t.Fatal(err)
+	}
+	claude := filepath.Join(e.project, ".claude", "skills", "x")
+	copilot := filepath.Join(e.project, ".github", "skills", "x")
+	swap.Hook = func(step swap.Step, s *swap.Swap) error {
+		if step == swap.StepAside && s.Final == copilot { // the claude folder is already aside
+			ents, _ := os.ReadDir(filepath.Dir(claude))
+			for _, en := range ents {
+				if strings.HasPrefix(en.Name(), ".cali-old-") {
+					write(t, filepath.Join(filepath.Dir(claude), en.Name()), "late.md", "late\n")
+				}
+			}
+		}
+		return nil
+	}
+	t.Cleanup(func() { swap.Hook = nil })
+
+	if err := Remove(context.Background(), e.deps, "x", false); err == nil || !strings.Contains(err.Error(), claude) {
+		t.Fatalf("err = %v, want abort naming %s", err, claude)
+	}
+	for _, dir := range []string{claude, copilot} {
+		if !exists(filepath.Join(dir, "SKILL.md")) {
+			t.Errorf("%s was deleted although the remove stopped", dir)
+		}
+	}
+	if got := readFile(t, filepath.Join(claude, "late.md")); got != "late\n" {
+		t.Fatalf("late edit lost: %q", got)
+	}
+}

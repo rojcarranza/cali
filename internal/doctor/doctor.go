@@ -185,7 +185,7 @@ func Run(in Input) Report {
 		p, ok := recs[path]
 		detail := path + ": left by an earlier run; it may hold the only copy of a folder, so check it and delete it"
 		if ok {
-			detail = path + ": left by a run that stopped " + stopped[p.Step] + "; cali sync, update, add or remove finishes or undoes it"
+			detail = path + ": left by a run that stopped " + stopped[p.Step] + "; the next cali sync, update, add or remove finishes or undoes it, unless the folder has come back by another hand, then it names both"
 		}
 		add("interrupted", p.Name, detail)
 	}
