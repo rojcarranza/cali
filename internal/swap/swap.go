@@ -191,6 +191,8 @@ func (s *Swap) Finish() (kept bool, err error) {
 		s.drop()
 		return true, nil
 	}
+	s.step = StepFinish
+	s.save()
 	if err := os.RemoveAll(s.old); err != nil {
 		// A folder part-deleted must not be restored by a later run: leave it as a leftover doctor lists.
 		s.drop()

@@ -95,6 +95,7 @@ func List(dataDir string) []Pending {
 //   - stage: the staged tree is removed, the folder was never touched.
 //   - aside: the old folder is moved back, when nothing is at its name.
 //   - place: the new folder is in; the old one is backed up, then removed.
+//   - finish: the old folder was being removed; the rest of it is removed.
 //
 // A swap it cannot settle is left as it is and named. rename is os.Rename
 // when nil.
@@ -148,6 +149,12 @@ func Recover(dataDir string, rename func(string, string) error, out io.Writer) {
 				continue
 			}
 			say("finished an interrupted swap of %s; the previous folder is backed up at %s", p.Final, dir)
+			done()
+		case StepFinish:
+			if err := os.RemoveAll(p.Old); err != nil {
+				say("warning: could not remove %s: %v", p.Old, err)
+				continue
+			}
 			done()
 		default:
 			done()

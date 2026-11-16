@@ -52,9 +52,10 @@ type Report struct {
 
 // stopped says how far a recorded swap got.
 var stopped = map[swap.Step]string{
-	swap.StepStage: "after writing the new folder",
-	swap.StepAside: "after moving the old folder aside",
-	swap.StepPlace: "after placing the new folder",
+	swap.StepStage:  "after writing the new folder",
+	swap.StepAside:  "after moving the old folder aside",
+	swap.StepPlace:  "after placing the new folder",
+	swap.StepFinish: "while removing the old folder",
 }
 
 // claudeOnly are SKILL.md keys Claude Code acts on and the Copilot apps ignore.
