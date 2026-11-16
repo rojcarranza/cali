@@ -25,6 +25,7 @@ import (
 	"github.com/rojcarranza/cali/internal/skillstate"
 	"github.com/rojcarranza/cali/internal/source"
 	"github.com/rojcarranza/cali/internal/store"
+	"github.com/rojcarranza/cali/internal/swap"
 	"github.com/rojcarranza/cali/internal/targets"
 )
 
@@ -320,7 +321,7 @@ func warnLeftovers(w io.Writer, dir string) {
 		return // absent or unreadable: nothing to report
 	}
 	for _, e := range ents {
-		if name := e.Name(); strings.HasPrefix(name, ".cali-old-") || strings.HasPrefix(name, ".cali-staging-") {
+		if name := e.Name(); swap.Leftover(name) {
 			_, _ = fmt.Fprintf(w, "warning: leftover from an interrupted update: %s\n", render.Sanitize(filepath.Join(dir, name)))
 		}
 	}

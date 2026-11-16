@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/rojcarranza/cali/internal/swap"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -561,11 +562,14 @@ func TestChangedOldFolderIsKept(t *testing.T) {
 	f := setup(t, "x", map[string]string{"SKILL.md": skillMD("x", "")})
 	f.upstream(t, map[string]string{"more.md": "more\n"})
 	var old string
-	beforeCleanup = func(p string) {
-		old = p
-		write(t, p, "late.md", "saved late\n")
+	swap.Hook = func(step swap.Step, s *swap.Swap) error {
+		if step == swap.StepFinish {
+			old = s.Old()
+			write(t, old, "late.md", "saved late\n")
+		}
+		return nil
 	}
-	t.Cleanup(func() { beforeCleanup = nil })
+	t.Cleanup(func() { swap.Hook = nil })
 	out, err := f.apply(t, Options{}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -582,8 +586,13 @@ func TestUnchangedOldFolderIsRemoved(t *testing.T) {
 	f := setup(t, "x", map[string]string{"SKILL.md": skillMD("x", "")})
 	f.upstream(t, map[string]string{"more.md": "more\n"})
 	var old string
-	beforeCleanup = func(p string) { old = p }
-	t.Cleanup(func() { beforeCleanup = nil })
+	swap.Hook = func(step swap.Step, s *swap.Swap) error {
+		if step == swap.StepFinish {
+			old = s.Old()
+		}
+		return nil
+	}
+	t.Cleanup(func() { swap.Hook = nil })
 	if _, err := f.apply(t, Options{}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -662,14 +671,17 @@ func TestEntryRemovedDuringApplyRestores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	beforeLockWrite = func() {
-		l := f.lock(t)
-		delete(l.Skills, f.name)
-		if err := lock.Write(loc.LockPath, l); err != nil {
-			t.Fatal(err)
+	swap.Hook = func(step swap.Step, _ *swap.Swap) error {
+		if step == swap.StepCommit {
+			l := f.lock(t)
+			delete(l.Skills, f.name)
+			if err := lock.Write(loc.LockPath, l); err != nil {
+				t.Fatal(err)
+			}
 		}
+		return nil
 	}
-	t.Cleanup(func() { beforeLockWrite = nil })
+	t.Cleanup(func() { swap.Hook = nil })
 	_, err = f.apply(t, Options{}, nil)
 	if err == nil || err.Error() != "x was removed from cali.lock during the update; nothing written" {
 		t.Fatalf("err = %v", err)

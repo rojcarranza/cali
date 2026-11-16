@@ -22,6 +22,7 @@ import (
 	"github.com/rojcarranza/cali/internal/skillfs"
 	"github.com/rojcarranza/cali/internal/source"
 	"github.com/rojcarranza/cali/internal/store"
+	"github.com/rojcarranza/cali/internal/swap"
 	"github.com/rojcarranza/cali/internal/targets"
 )
 
@@ -265,6 +266,7 @@ func Add(ctx context.Context, d Deps, req AddRequest) (Result, error) {
 	if out == nil {
 		out = io.Discard
 	}
+	d.Recover()
 	if req.Skill != "" && req.All {
 		return Result{}, errors.New("--skill and --all cannot be used together")
 	}
@@ -345,23 +347,20 @@ func Add(ctx context.Context, d Deps, req AddRequest) (Result, error) {
 		}
 	}
 
-	rename := d.Rename
-	if rename == nil {
-		rename = os.Rename
-	}
-	var made []string
+	var made []*swap.Swap
 	rollback := func() {
-		for _, dir := range made {
-			_ = os.RemoveAll(dir) // created by this Add; best effort
+		for _, s := range made {
+			_ = s.Undo() // created by this Add; best effort
 		}
 	}
 	for _, pl := range plans {
 		for _, final := range pl.write {
-			if err := place(final, pl.tree0, rename); err != nil {
+			s := d.newSwap(pl.name, final)
+			if err := place(s, pl.tree0); err != nil {
 				rollback()
 				return Result{}, err
 			}
-			made = append(made, final)
+			made = append(made, s)
 			d.setBase(final, pl.tree)
 		}
 	}
@@ -557,62 +556,28 @@ func existing(final string, upstream skillfs.Tree, adoptFlag bool) (bool, error)
 	return false, fmt.Errorf("%s exists, is not managed by Cali and differs from upstream; pass --adopt to take it over as is", final)
 }
 
-// Stage writes t to a fresh .cali-staging-* dir in parent and returns it. On
-// error nothing is left behind.
-func Stage(parent string, t skillfs.Tree) (string, error) {
-	staging, err := os.MkdirTemp(parent, ".cali-staging-*")
-	if err != nil {
-		return "", err
-	}
-	// MkdirTemp creates 0700; the installed folder must be readable like any other.
-	if err := os.Chmod(staging, 0o755); err != nil {
-		_ = os.RemoveAll(staging)
-		return "", err
-	}
-	if err := t.WriteTo(staging); err != nil {
-		_ = os.RemoveAll(staging)
-		return "", fmt.Errorf("write %s: %w", staging, err)
-	}
-	return staging, nil
+// newSwap is a swap of one folder of skill name that uses d's rename and
+// records its step in the data dir (ADR 0016).
+func (d Deps) newSwap(name, final string) *swap.Swap {
+	return &swap.Swap{Name: name, Final: final, Data: d.Dirs.Data, Rename: d.Rename}
 }
 
-// MoveAside renames dir to a fresh, unused .cali-old-* path beside it and
-// returns that path.
-func MoveAside(dir string, rename func(string, string) error) (string, error) {
-	old, err := os.MkdirTemp(filepath.Dir(dir), ".cali-old-*")
-	if err == nil {
-		err = os.Remove(old) // reserve a unique name, then free it for the rename
-	}
-	if err == nil {
-		err = rename(dir, old)
-	}
-	if err != nil {
-		return "", fmt.Errorf("move %s aside: %w", dir, err)
-	}
-	return old, nil
-}
+// Recover finishes or undoes the swaps an earlier run left, saying so on d.Stdout.
+func (d Deps) Recover() { swap.Recover(d.Dirs.Data, d.Rename, d.Stdout) }
 
-// place writes t to a fresh staging dir next to final and renames it to
-// final. Only that staging dir is ever removed.
-func place(final string, t skillfs.Tree, rename func(string, string) error) error {
-	if err := os.MkdirAll(filepath.Dir(final), 0o755); err != nil {
+// place writes t to a fresh staging dir next to s.Final and renames it to
+// s.Final. Only that staging dir is ever removed.
+func place(s *swap.Swap, t skillfs.Tree) error {
+	if err := s.Stage(t); err != nil {
 		return err
 	}
-	staging, err := Stage(filepath.Dir(final), t)
-	if err != nil {
-		return err
-	}
-	// Re-check right before the swap: something may have created final since planning.
-	if _, err := os.Lstat(final); !errors.Is(err, os.ErrNotExist) {
-		_ = os.RemoveAll(staging)
-		if err != nil {
-			return err
+	if err := s.Place(); err != nil {
+		_ = s.Undo()
+		if errors.Is(err, swap.ErrAppeared) {
+			// Something may have created the folder since planning.
+			return fmt.Errorf("%s appeared while installing; not overwriting it", s.Final)
 		}
-		return fmt.Errorf("%s appeared while installing; not overwriting it", final)
-	}
-	if err := rename(staging, final); err != nil {
-		_ = os.RemoveAll(staging)
-		return fmt.Errorf("move %s into place: %w", final, err)
+		return err
 	}
 	return nil
 }

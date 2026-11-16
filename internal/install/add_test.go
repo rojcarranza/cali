@@ -3,6 +3,7 @@ package install
 import (
 	"context"
 	"errors"
+	"github.com/rojcarranza/cali/internal/swap"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -392,13 +393,13 @@ func TestPlaceRefusesTargetThatAppeared(t *testing.T) {
 	skills := t.TempDir()
 	final := filepath.Join(skills, "x")
 	tr := skillfs.Tree{{Path: "SKILL.md", Data: []byte(skillMD("x"))}}
-	rename := func(o, n string) error {
+	sw := &swap.Swap{Final: final, Rename: func(o, n string) error {
 		t.Fatal("rename must not be called")
 		return nil
-	}
+	}}
 	// Simulate another process creating the folder after planning.
 	write(t, final, "theirs", "t\n")
-	err := place(final, tr, rename)
+	err := place(sw, tr)
 	if err == nil {
 		t.Fatal("want error")
 	}

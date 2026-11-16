@@ -17,11 +17,9 @@ import (
 	"github.com/rojcarranza/cali/internal/skillstate"
 	"github.com/rojcarranza/cali/internal/source"
 	"github.com/rojcarranza/cali/internal/store"
+	"github.com/rojcarranza/cali/internal/swap"
 	"github.com/rojcarranza/cali/internal/targets"
 )
-
-// afterBackup, when set by a test, runs between the backup and the removal.
-var afterBackup func(final string)
 
 // Remove backs up and deletes the installed folders of skill name in the
 // scope d.Global picks, then drops its manifest and lock entries. A folder
@@ -34,6 +32,7 @@ func Remove(_ context.Context, d Deps, name string, force bool) error {
 	if out == nil {
 		out = io.Discard
 	}
+	d.Recover()
 	sc, err := resolveScope(d, d.Global)
 	if err != nil {
 		return err
@@ -125,40 +124,45 @@ func Remove(_ context.Context, d Deps, name string, force bool) error {
 			return fmt.Errorf("back up %s: %w", f.final, err)
 		}
 		_, _ = fmt.Fprintf(out, "backed up %s (%s) to %s\n", name, f.target, p)
-		if afterBackup != nil {
-			afterBackup(f.final)
-		}
 	}
 
 	// Move every folder aside and check it before deleting any, so a folder
 	// that changed stops the remove with every target still in place.
-	var aside []string
-	restore := func(cause error) error {
+	var swaps []*swap.Swap
+	restore := func(cause error, undo []*swap.Swap) error {
 		errs := []error{cause}
-		for i, old := range aside {
-			if err := os.Rename(old, found[i].final); err != nil {
-				errs = append(errs, fmt.Errorf("could not move %s back, it is at %s: %w", found[i].final, old, err))
+		for _, s := range undo {
+			if err := s.Undo(); err != nil {
+				errs = append(errs, err)
 			}
 		}
 		return errors.Join(errs...)
 	}
 	for _, f := range found {
-		old, err := MoveAside(f.final, os.Rename)
-		if err != nil {
-			return restore(err)
-		}
-		aside = append(aside, old)
+		s := d.newSwap(name, f.final)
 		// The folder may have changed since it was checked; never delete bytes the backup lacks.
-		if now, err := skillfs.ReadDir(old); err != nil || !skillfs.SameBytes(now, f.t) {
-			return restore(fmt.Errorf("%s changed while it was being backed up; not removing it", f.final))
+		if err := s.Aside(f.t); err != nil {
+			if errors.Is(err, swap.ErrChanged) {
+				err = fmt.Errorf("%s changed while it was being backed up; not removing it", f.final)
+			}
+			return restore(err, swaps)
+		}
+		swaps = append(swaps, s)
+	}
+	// A folder changed after it moved aside stops the remove before any is deleted.
+	for _, s := range swaps {
+		if !s.Unchanged() {
+			return restore(fmt.Errorf("%s changed after it was backed up; not removing it", s.Final), swaps)
 		}
 	}
-	for i, old := range aside {
-		if err := os.RemoveAll(old); err != nil {
-			cause := fmt.Errorf("remove %s (moved to %s): %w", found[i].final, old, err)
+	for i, s := range swaps {
+		kept, err := s.Finish()
+		if err != nil {
 			// Put the folders not yet removed back, so they are not stranded at .cali-old-*.
-			aside, found = aside[i+1:], found[i+1:]
-			return restore(cause)
+			return restore(err, swaps[i+1:])
+		}
+		if kept {
+			return restore(fmt.Errorf("%s changed after it was backed up; not removing it", s.Final), swaps[i:])
 		}
 		d.delBase(found[i].final)
 		_, _ = fmt.Fprintf(out, "removed %s (%s)\n", name, found[i].target)

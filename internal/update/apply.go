@@ -16,6 +16,7 @@ import (
 	"github.com/rojcarranza/cali/internal/render"
 	"github.com/rojcarranza/cali/internal/skillfs"
 	"github.com/rojcarranza/cali/internal/store"
+	"github.com/rojcarranza/cali/internal/swap"
 	"github.com/rojcarranza/cali/internal/targets"
 )
 
@@ -28,19 +29,12 @@ type job struct {
 	lost               bool   // base lost: back up the whole folder, no local.patch
 }
 
-// swapped is a folder already replaced; old is where the previous one waits
-// (empty when there was none) and ours is what it held when it was backed up.
+// swapped is a folder already replaced: its swap still holds the previous
+// folder (when there was one) and ours is what it held when it was backed up.
 type swapped struct {
-	dir, old string
-	tree     string
-	ours     skillfs.Tree
+	sw   *swap.Swap
+	tree string
 }
-
-// beforeCleanup, when set by a test, runs before a moved-aside folder is removed.
-var beforeCleanup func(old string)
-
-// beforeLockWrite, when set by a test, runs after the swaps and before the lock is re-read.
-var beforeLockWrite func()
 
 // Apply writes the update planned in p (design §5 steps 4 to 6). Every
 // conflict must be resolved, by p.Opts or by prompt (nil: never asks), before
@@ -55,6 +49,7 @@ func Apply(ctx context.Context, d install.Deps, p Proposal, prompt Prompter) err
 		out = io.Discard
 	}
 	o := p.Opts
+	d.Recover()
 	loc, err := install.Locate(d, d.Global)
 	if err != nil {
 		return err
@@ -163,23 +158,15 @@ func Apply(ctx context.Context, d install.Deps, p Proposal, prompt Prompter) err
 		}
 	}
 
-	rename := d.Rename
-	if rename == nil {
-		rename = os.Rename
-	}
 	var done []swapped
 	restore := func(cause error) error {
+		if errors.Is(cause, swap.ErrCrash) {
+			return cause // a stopped run undoes nothing; the next one finishes or undoes it
+		}
 		errs := []error{cause}
 		for i := len(done) - 1; i >= 0; i-- {
-			sw := done[i]
-			if err := os.RemoveAll(sw.dir); err != nil {
+			if err := done[i].sw.Undo(); err != nil {
 				errs = append(errs, err)
-				continue
-			}
-			if sw.old != "" {
-				if err := rename(sw.old, sw.dir); err != nil {
-					errs = append(errs, fmt.Errorf("restore %s failed, the previous folder is at %s: %w", sw.dir, sw.old, err))
-				}
 			}
 		}
 		return errors.Join(errs...)
@@ -189,15 +176,17 @@ func Apply(ctx context.Context, d install.Deps, p Proposal, prompt Prompter) err
 		root = loc.Root
 	}
 	for _, j := range jobs {
-		sw, err := swap(j, rename, root)
+		sw, err := replace(d, j, root)
+		if sw != nil {
+			done = append(done, swapped{sw, j.tree})
+		}
 		if err != nil {
 			return restore(err)
 		}
-		done = append(done, sw)
 	}
 
-	if beforeLockWrite != nil {
-		beforeLockWrite()
+	if err := swap.Reach(); err != nil {
+		return restore(err)
 	}
 	l, err := lock.Read(loc.LockPath)
 	if err != nil {
@@ -216,20 +205,19 @@ func Apply(ctx context.Context, d install.Deps, p Proposal, prompt Prompter) err
 			return restore(err)
 		}
 	}
-	for _, sw := range done {
-		if err := store.SetBase(d.Dirs.Data, sw.dir, sw.tree); err != nil {
-			_, _ = fmt.Fprintf(out, "warning: could not record the version of %s: %v\n", render.Sanitize(sw.dir), err)
+	for _, w := range done {
+		if err := store.SetBase(d.Dirs.Data, w.sw.Final, w.tree); err != nil {
+			_, _ = fmt.Fprintf(out, "warning: could not record the version of %s: %v\n", render.Sanitize(w.sw.Final), err)
 		}
-		if sw.old != "" {
-			if beforeCleanup != nil {
-				beforeCleanup(sw.old)
-			}
-			// An edit saved into old after the swap is not in the backup: keep it.
-			if cur, err := skillfs.ReadDir(sw.old); err != nil || !skillfs.SameBytes(cur, sw.ours) {
-				_, _ = fmt.Fprintf(out, "kept %s: it changed during the update\n", sw.old)
-				continue
-			}
-			_ = os.RemoveAll(sw.old) // best effort: the update itself is complete
+		// An edit saved into the old folder after the swap is not in the backup: keep it.
+		old := w.sw.Old()
+		kept, err := w.sw.Finish()
+		switch {
+		case kept:
+			_, _ = fmt.Fprintf(out, "kept %s: it changed during the update\n", old)
+		case err != nil:
+			// The update itself is complete; doctor lists what is left.
+			_, _ = fmt.Fprintf(out, "warning: %v\n", err)
 		}
 	}
 	for _, s := range advanced {
@@ -367,12 +355,13 @@ func resolveSkill(s SkillPlan, o Options, prompt Prompter, g string) (jobs []job
 	return jobs, "", unres, nil
 }
 
-// swap stages j.next beside j.dir and renames it into place, moving the old
-// folder to a reserved .cali-old-* path the caller removes or restores. With
-// root set (project scope) it refuses a symlink anywhere from root to the
-// parent, checked again here because the tree may have changed since planning.
-func swap(j job, rename func(string, string) error, root string) (swapped, error) {
-	sw := swapped{dir: j.dir, ours: j.ours, tree: j.tree}
+// replace stages j.next beside j.dir and swaps it in, leaving the old folder
+// moved aside for the caller to finish or undo. With root set (project scope)
+// it refuses a symlink anywhere from root to the parent, checked again here
+// because the tree may have changed since planning. The swap is returned even
+// on error, so the caller can undo it.
+func replace(d install.Deps, j job, root string) (*swap.Swap, error) {
+	sw := &swap.Swap{Name: j.skill, Final: j.dir, Data: d.Dirs.Data, Rename: d.Rename}
 	parent := filepath.Dir(j.dir)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return sw, err
@@ -382,35 +371,18 @@ func swap(j job, rename func(string, string) error, root string) (swapped, error
 			return sw, err
 		}
 	}
-	staging, err := install.Stage(parent, j.next)
-	if err != nil {
+	if err := sw.Stage(j.next); err != nil {
 		return sw, err
 	}
 	if j.exists {
-		old, err := install.MoveAside(j.dir, rename)
-		if err != nil {
-			_ = os.RemoveAll(staging)
+		// An edit saved after the backup would be deleted with the old folder: put it back and stop.
+		if err := sw.Aside(j.ours); err != nil {
+			_ = sw.Undo()
+			if errors.Is(err, swap.ErrChanged) {
+				return sw, fmt.Errorf("%s changed while updating; left as is, run cali update again", j.dir)
+			}
 			return sw, err
 		}
-		// An edit saved after the backup would be deleted with old: put it back and stop.
-		if cur, err := skillfs.ReadDir(old); err != nil || !skillfs.SameBytes(cur, j.ours) {
-			_ = os.RemoveAll(staging)
-			if rerr := rename(old, j.dir); rerr != nil {
-				return sw, fmt.Errorf("%s changed while updating and could not be moved back; it is at %s: %w", j.dir, old, rerr)
-			}
-			return sw, fmt.Errorf("%s changed while updating; left as is, run cali update again", j.dir)
-		}
-		sw.old = old
 	}
-	if err := rename(staging, j.dir); err != nil {
-		_ = os.RemoveAll(staging)
-		err = fmt.Errorf("move %s into place: %w", j.dir, err)
-		if sw.old != "" {
-			if rerr := rename(sw.old, j.dir); rerr != nil {
-				return sw, errors.Join(err, fmt.Errorf("restore %s failed, the previous folder is at %s: %w", j.dir, sw.old, rerr))
-			}
-		}
-		return sw, err
-	}
-	return sw, nil
+	return sw, sw.Place()
 }

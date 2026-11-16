@@ -20,6 +20,7 @@ import (
 	"github.com/rojcarranza/cali/internal/skillstate"
 	"github.com/rojcarranza/cali/internal/source"
 	"github.com/rojcarranza/cali/internal/store"
+	"github.com/rojcarranza/cali/internal/swap"
 	"github.com/rojcarranza/cali/internal/targets"
 )
 
@@ -95,16 +96,18 @@ func pruneStale(d Deps, sc scope, l lock.Lock, stale []string, rep *Report) erro
 			if err != nil {
 				return fmt.Errorf("back up %s: %w", final, err)
 			}
-			old, err := MoveAside(final, os.Rename)
-			if err != nil {
+			sw := d.newSwap(n, final)
+			if err := sw.Aside(have); err != nil {
+				if errors.Is(err, swap.ErrChanged) {
+					return fmt.Errorf("%s changed while it was being pruned; not removing it", final)
+				}
 				return err
 			}
-			if now, err := skillfs.ReadDir(old); err != nil || !skillfs.SameBytes(now, have) {
-				_ = os.Rename(old, final)
-				return fmt.Errorf("%s changed while it was being pruned; not removing it", final)
-			}
-			if err := os.RemoveAll(old); err != nil {
-				return fmt.Errorf("remove %s (moved to %s): %w", final, old, err)
+			if kept, err := sw.Remove(); err != nil || kept {
+				if kept {
+					err = errors.Join(fmt.Errorf("%s changed while it was being pruned; not removing it", final), err)
+				}
+				return err
 			}
 			d.delBase(final)
 			rep.Actions = append(rep.Actions, Action{Kind: "pruned", Name: n, Target: tg, Detail: "backup " + p})
@@ -130,6 +133,7 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 	if out == nil {
 		out = io.Discard
 	}
+	d.Recover()
 	sc, err := resolveScope(d, d.Global)
 	if err != nil {
 		return Report{}, err
@@ -430,30 +434,27 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 		rep.Actions = append(rep.Actions, skillActs...)
 	}
 
-	rename := d.Rename
-	if rename == nil {
-		rename = os.Rename
-	}
-	var made []string
+	var made []*swap.Swap
 	rollback := func() {
-		for _, dir := range made {
-			_ = os.RemoveAll(dir) // created by this Sync; best effort
+		for _, s := range made {
+			_ = s.Undo() // created by this Sync; best effort
 		}
 	}
 	for _, j := range jobs {
+		s := d.newSwap(j.name, j.final)
 		if j.isReplace {
-			p, err := replaceBehind(d.Dirs.Data, j.name, j.final, j.replace, j.t, rename)
+			p, err := replaceBehind(d.Dirs.Data, s, j.replace, j.t)
 			if err != nil {
 				rollback()
 				return Report{}, err
 			}
 			rep.Actions = append(rep.Actions, Action{Kind: "updated", Name: j.name, Target: j.target, Detail: "behind, no edits; backup " + p})
 		} else {
-			if err := place(j.final, j.t, rename); err != nil {
+			if err := place(s, j.t); err != nil {
 				rollback()
 				return Report{}, err
 			}
-			made = append(made, j.final)
+			made = append(made, s)
 			rep.Actions = append(rep.Actions, Action{Kind: "installed", Name: j.name, Target: j.target})
 		}
 		d.setBase(j.final, newL.Skills[j.name].Tree)
@@ -488,29 +489,29 @@ func Sync(ctx context.Context, d Deps, frozen bool) (Report, error) {
 }
 
 // replaceBehind swaps an unedited folder of an older version for t: it backs
-// the folder up, moves it aside, places t and removes the old folder. A folder
-// that changed after the check is put back and nothing is lost.
-func replaceBehind(dataDir, name, final string, have, t skillfs.Tree, rename func(string, string) error) (string, error) {
-	p, err := backup.Save(dataDir, name, have, nil)
+// the folder up, stages t, moves the folder aside, places t and removes the old
+// folder. A folder that changed after the check is put back and nothing is lost.
+func replaceBehind(dataDir string, s *swap.Swap, have, t skillfs.Tree) (string, error) {
+	p, err := backup.Save(dataDir, s.Name, have, nil)
 	if err != nil {
-		return "", fmt.Errorf("back up %s: %w", final, err)
+		return "", fmt.Errorf("back up %s: %w", s.Final, err)
 	}
-	old, err := MoveAside(final, rename)
-	if err != nil {
+	if err := s.Stage(t); err != nil {
 		return "", err
 	}
-	if now, err := skillfs.ReadDir(old); err != nil || !skillfs.SameBytes(now, have) {
-		_ = rename(old, final)
-		return "", fmt.Errorf("%s changed while it was being updated; left as is, run cali sync again", final)
-	}
-	if err := place(final, t, rename); err != nil {
-		if rerr := rename(old, final); rerr != nil {
-			return "", errors.Join(err, fmt.Errorf("restore %s failed, the previous folder is at %s: %w", final, old, rerr))
+	if err := s.Aside(have); err != nil {
+		_ = s.Undo()
+		if errors.Is(err, swap.ErrChanged) {
+			return "", fmt.Errorf("%s changed while it was being updated; left as is, run cali sync again", s.Final)
 		}
 		return "", err
 	}
-	if err := os.RemoveAll(old); err != nil {
-		return p, fmt.Errorf("remove %s (moved to %s): %w", final, old, err)
+	if err := s.Place(); err != nil {
+		return "", errors.Join(err, s.Undo())
 	}
-	return p, nil
+	kept, err := s.Remove()
+	if kept {
+		err = errors.Join(fmt.Errorf("%s changed while it was being updated; left as is, run cali sync again", s.Final), err)
+	}
+	return p, err
 }
