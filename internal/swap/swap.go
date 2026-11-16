@@ -180,9 +180,13 @@ func (s *Swap) Finish() (kept bool, err error) {
 		return false, err
 	}
 	if cur, err := skillfs.ReadDir(s.old); err != nil || !skillfs.SameBytes(cur, s.expect) {
+		// Settled: the folder stays as a leftover that doctor lists and nothing deletes.
+		s.drop()
 		return true, nil
 	}
 	if err := os.RemoveAll(s.old); err != nil {
+		// A folder part-deleted must not be restored by a later run: leave it as a leftover doctor lists.
+		s.drop()
 		return false, fmt.Errorf("remove %s (moved to %s): %w", s.Final, s.old, err)
 	}
 	s.drop()

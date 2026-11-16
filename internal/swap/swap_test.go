@@ -278,3 +278,27 @@ func TestAsideOnlySwapLeavesNoRecord(t *testing.T) {
 		t.Fatalf("leftovers %v, records %v", l, List(s.Data))
 	}
 }
+
+// Review finding: a kept old folder is settled, so no later run deletes it.
+func TestKeptOldFolderIsNotRecovered(t *testing.T) {
+	s, _ := newSwap(t, "old\n")
+	for _, err := range []error{s.Stage(tree("new\n")), s.Aside(tree("old\n")), s.Place()} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := s.Old()
+	if err := os.WriteFile(filepath.Join(old, "late.md"), []byte("late\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := s.Finish(); !kept || err != nil {
+		t.Fatalf("Finish = %v, %v", kept, err)
+	}
+	if len(List(s.Data)) != 0 {
+		t.Fatal("record kept for a settled swap")
+	}
+	Recover(s.Data, nil, nil)
+	if _, err := os.Stat(filepath.Join(old, "late.md")); err != nil {
+		t.Fatalf("a later run deleted the kept folder: %v", err)
+	}
+}

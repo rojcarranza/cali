@@ -511,8 +511,8 @@ func replaceBehind(dataDir string, s *swap.Swap, have, t skillfs.Tree) (string, 
 		return "", errors.Join(err, s.Undo())
 	}
 	if kept, err := s.Finish(); err != nil || kept {
-		if err == nil {
-			return p, fmt.Errorf("kept %s: it changed during the update", s.Old())
+		if err == nil { // the old folder changed after the check: put it back, nothing is lost
+			err = errors.Join(fmt.Errorf("%s changed while it was being updated; left as is, run cali sync again", s.Final), s.Undo())
 		}
 		return p, err
 	}

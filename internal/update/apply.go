@@ -216,7 +216,8 @@ func Apply(ctx context.Context, d install.Deps, p Proposal, prompt Prompter) err
 		case kept:
 			_, _ = fmt.Fprintf(out, "kept %s: it changed during the update\n", old)
 		case err != nil:
-			// Best effort: the update itself is complete. The record stays, so the next run finishes it.
+			// The update itself is complete; doctor lists what is left.
+			_, _ = fmt.Fprintf(out, "warning: %v\n", err)
 		}
 	}
 	for _, s := range advanced {
