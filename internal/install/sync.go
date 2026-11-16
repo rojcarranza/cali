@@ -103,7 +103,10 @@ func pruneStale(d Deps, sc scope, l lock.Lock, stale []string, rep *Report) erro
 				}
 				return err
 			}
-			if err := sw.Remove(); err != nil {
+			if kept, err := sw.Remove(); err != nil || kept {
+				if kept {
+					err = errors.Join(fmt.Errorf("%s changed while it was being pruned; not removing it", final), err)
+				}
 				return err
 			}
 			d.delBase(final)
@@ -506,5 +509,9 @@ func replaceBehind(dataDir string, s *swap.Swap, have, t skillfs.Tree) (string, 
 	if err := s.Place(); err != nil {
 		return "", errors.Join(err, s.Undo())
 	}
-	return p, s.Remove()
+	kept, err := s.Remove()
+	if kept {
+		err = errors.Join(fmt.Errorf("%s changed while it was being updated; left as is, run cali sync again", s.Final), err)
+	}
+	return p, err
 }

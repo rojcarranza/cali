@@ -239,7 +239,10 @@ func Unload(ctx context.Context, d Deps, names []string) (Report, error) {
 			}
 			return rep, err
 		}
-		if err := sw.Remove(); err != nil {
+		if kept, err := sw.Remove(); err != nil || kept {
+			if kept {
+				err = errors.Join(fmt.Errorf("%s changed while it was being unloaded; not removing it", f.final), err)
+			}
 			return rep, err
 		}
 		d.delBase(f.final)

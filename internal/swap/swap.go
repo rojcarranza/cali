@@ -202,14 +202,14 @@ func (s *Swap) Finish() (kept bool, err error) {
 }
 
 // Remove finishes the swap as Finish does. When the old folder changed after
-// Aside it is put back, and the error is ErrChanged joined with any failure to
-// put it back, which names where the folder is.
-func (s *Swap) Remove() error {
-	kept, err := s.Finish()
-	if err != nil || !kept {
-		return err
+// Aside it is put back and kept is true; err is then only a failure to put it
+// back, which names where the folder is.
+func (s *Swap) Remove() (kept bool, err error) {
+	kept, err = s.Finish()
+	if !kept {
+		return false, err
 	}
-	return errors.Join(fmt.Errorf("%s: %w", s.Final, ErrChanged), s.Undo())
+	return true, s.Undo()
 }
 
 // Undo puts the folder back as it was before the swap, from whatever step it
@@ -224,8 +224,11 @@ func (s *Swap) Undo() error {
 	}
 	if s.placed {
 		if err := os.RemoveAll(s.Final); err != nil {
-			errs = append(errs, err)
-			return errors.Join(errs...) // the old folder cannot go back over it
+			errs = append(errs, fmt.Errorf("remove %s failed, so the previous folder cannot go back: %w", s.Final, err))
+			if s.old != "" {
+				errs = append(errs, fmt.Errorf("the previous folder is at %s", s.old))
+			}
+			return errors.Join(errs...)
 		}
 	}
 	if s.old != "" {
