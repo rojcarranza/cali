@@ -101,6 +101,10 @@ func newDoctorCmd(out io.Writer, global *bool) *cobra.Command {
 					_, _ = fmt.Fprintln(out)
 				}
 				for _, f := range r.Findings {
+					if f.Skill == "" { // a leftover with no record has no skill to name
+						_, _ = fmt.Fprintf(out, "%-11s %s\n", f.Kind, render.Sanitize(f.Detail))
+						continue
+					}
 					_, _ = fmt.Fprintf(out, "%-11s %s: %s\n", f.Kind, render.Sanitize(f.Skill), render.Sanitize(f.Detail))
 				}
 				if !agentMode {

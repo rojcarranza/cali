@@ -235,6 +235,29 @@ func TestRecoverSettlesASwapStoppedAtEachStep(t *testing.T) {
 	}
 }
 
+// Recovery at the stage step says which staging tree it removed, as it does
+// for the other steps.
+func TestRecoverNamesTheStagingTreeItRemoves(t *testing.T) {
+	s, _ := newSwap(t, "old\n")
+	if err := s.Stage(tree("new\n")); err != nil {
+		t.Fatal(err)
+	}
+	stopAt(t, StepAside)
+	if err := s.Aside(tree("old\n")); !errors.Is(err, ErrCrash) {
+		t.Fatalf("err = %v, want the stop", err)
+	}
+	Hook = nil
+	staging := s.staging
+	if _, err := os.Stat(filepath.Join(staging, "SKILL.md")); staging == "" || err != nil {
+		t.Fatalf("staging tree %q was not written before the stop", staging)
+	}
+	var out bytes.Buffer
+	Recover(s.Data, nil, &out)
+	if !strings.Contains(out.String(), staging) {
+		t.Fatalf("recovery output %q does not name the staging tree %s", out.String(), staging)
+	}
+}
+
 // A swap whose folder came back by another hand is named, never overwritten.
 func TestRecoverLeavesAMovedAsideFolderWhenTheNameIsTaken(t *testing.T) {
 	s, _ := newSwap(t, "old\n")

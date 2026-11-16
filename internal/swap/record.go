@@ -112,6 +112,7 @@ func Recover(dataDir string, rename func(string, string) error, out io.Writer) {
 				say("warning: could not remove %s left by an interrupted swap: %v", p.Staging, err)
 				continue
 			}
+			say("removed %s left by an interrupted swap; the skill folder was not changed", p.Staging)
 			done()
 		case StepAside:
 			if _, err := os.Lstat(p.Old); err != nil {

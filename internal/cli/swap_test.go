@@ -54,3 +54,20 @@ func TestStoppedUpdateIsListedByDoctorAndFinishedByUpdate(t *testing.T) {
 		t.Fatalf("more.md = %q, %v", b, err)
 	}
 }
+
+// A leftover folder with no record has no skill name. doctor prints its line
+// without an empty name in front of the colon.
+func TestDoctorLineForALeftoverWithoutARecordHasNoEmptyName(t *testing.T) {
+	_, project := addX(t)
+	bare := filepath.Join(project, ".claude", "skills", ".cali-old-333")
+	if err := os.MkdirAll(bare, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := run("doctor", "--exit-code")
+	if code != 1 || !strings.Contains(out, bare+": left by an earlier run") {
+		t.Fatalf("doctor: %d\n%s", code, out)
+	}
+	if strings.Contains(out, "interrupted :") {
+		t.Fatalf("doctor line has an empty skill name:\n%s", out)
+	}
+}
