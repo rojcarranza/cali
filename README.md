@@ -141,4 +141,4 @@ The repo ships a skill that teaches an agent this: `cali add github:rojcarranza/
 - A skill in the same repo as `cali.yaml` is written `.//skills/<name>`. It is read at the checked-out commit and never fetched.
 - Private repos need `gh auth login` or `GITHUB_TOKEN`. See [SETUP.md](SETUP.md).
 - `find` shows a one-line ASCII loader on any terminal of known width except `TERM=dumb`. `export CALI_LOADER=princess` brings back the walking ice princess on a color terminal; elsewhere the plain loader stands in.
-- Copilot paths for JetBrains are unverified (`docs/adr/0006-copilot-targets.md`). Run `cali doctor` to see the folders each app reads and any duplicate, leftover, skipped or Claude-only skill.
+- Copilot paths for JetBrains are unverified (`docs/adr/0006-copilot-targets.md`). Run `cali doctor` to see the folders each app reads and any duplicate, leftover, interrupted swap, skipped or Claude-only skill.
