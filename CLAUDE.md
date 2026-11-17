@@ -21,7 +21,7 @@ Status: pre-build. Phases tracked in `docs/` (brief, design, requirements, archi
 
 ## Pull requests
 - No PR without a GitHub issue or user story. Link it in the PR body (`Closes #<n>` for an issue, or the user story ID). If none exists, create or ask for one before opening the PR.
-- Push through `git push no-mistakes`, never `origin`.
+- Push through `git push no-mistakes`, never `origin`. Run `no-mistakes init` in your working copy before each push (safe to repeat): the gate reads the working copy that last ran it, and once that copy is deleted a push starts no run and reports `fork/exec .../git: no such file or directory`.
 - Use `gh-axi` for GitHub, not raw `gh`.
 - Right after opening a PR that did not go through no-mistakes, run `/code-review` on it (changes pushed through `git push no-mistakes` are reviewed by its Review step instead). Fix every confirmed finding on the PR branch, re-run the tests, and push before asking for merge.
 
