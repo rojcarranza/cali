@@ -1,10 +1,8 @@
 # Cali
 
 Go CLI for discovering, installing, loading, updating and managing AI agent skills.
-Status: pre-build. Phases tracked in `docs/` (brief, design, requirements, architecture, plan).
 
 ## Commands
-<!-- Filled and verified in Phase 5. Do not guess commands until then. -->
 - Build: `go build -o bin/cali ./cmd/cali`
 - Test: `go test -v ./...`
 - Lint: `go vet ./... && golangci-lint run`
@@ -12,7 +10,6 @@ Status: pre-build. Phases tracked in `docs/` (brief, design, requirements, archi
 
 ## Rules
 - Read `VISION.md` before proposing or accepting a change: it says what Cali accepts and resists.
-- Work only on the current task. One phase or task at a time.
 - Tests first (TDD). A task is done only when its verify command passes.
 - Follow the ADRs in `docs/adr/`. No new dependency, datastore or service without a new ADR.
 - Small commits with clear messages.
@@ -20,11 +17,10 @@ Status: pre-build. Phases tracked in `docs/` (brief, design, requirements, archi
 - Never touch `.env*` files.
 
 ## Pull requests
-- No PR without a GitHub issue or user story. Link it in the PR body (`Closes #<n>` for an issue, or the user story ID). If none exists, create or ask for one before opening the PR.
+- No PR without a GitHub issue. Put `Closes #<n>` in the PR body. If none exists, create one before opening the PR.
 - Push through `git push no-mistakes`, never `origin`. Run `no-mistakes init` in your working copy before each push (safe to repeat): the gate reads the working copy that last ran it, and once that copy is deleted a push starts no run and reports `fork/exec .../git: no such file or directory`.
-- Use `gh-axi` for GitHub, not raw `gh`.
 - Right after opening a PR that did not go through no-mistakes, run `/code-review` on it (changes pushed through `git push no-mistakes` are reviewed by its Review step instead). Fix every confirmed finding on the PR branch, re-run the tests, and push before asking for merge.
 
 ## When compacting, keep
-- Current phase or task, and its requirement IDs
+- Current task
 - Open decisions and anything the user rejected
