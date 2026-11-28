@@ -227,7 +227,6 @@ func readList(root string) (map[string]int, error) {
 		return nil, err
 	}
 	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSuffix(line, "\r")
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
