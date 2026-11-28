@@ -5,7 +5,7 @@ Go CLI for discovering, installing, loading, updating and managing AI agent skil
 ## Commands
 - Build: `go build -o bin/cali ./cmd/cali`
 - Test: `go test -v ./...`
-- Lint: `go vet ./... && golangci-lint run`
+- Lint: `make lint`, which runs the size check `go run ./scripts/sizecheck .`, then `go vet ./... && golangci-lint run`
 - Run: `go run ./cmd/cali --version`
 
 ## Rules
