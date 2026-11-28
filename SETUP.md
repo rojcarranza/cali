@@ -72,7 +72,10 @@ Git Bash and WSL can share one global `cali.yaml` ([ADR 0009](docs/adr/0009-home
 go build -o bin/cali ./cmd/cali     # build
 go test -v ./...                    # test
 go vet ./... && golangci-lint run   # lint (golangci-lint v2.15.0 or later, the one on PATH is what the no-mistakes gate runs)
+go run ./scripts/sizecheck .        # size check, part of `make lint`
 ```
+
+The size check fails when a code file passes 1,000 lines and is not on `.baseline-long-files`, or when a listed file grows past its listed count. A listed file may shrink: lower its count, or remove its line once it is under the limit. Split a long file rather than adding it to the list.
 
 Try a build without touching your real skills. Point `HOME` and the Cali dirs at a scratch folder:
 
