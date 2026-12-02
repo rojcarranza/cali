@@ -1,11 +1,11 @@
 no_ci: true
 allow_repo_commands: false
 commands:
-  lint: GOTOOLCHAIN=local make lint
+  lint: "baseline lint ."
 gates:
-  - name: full-suite
+  - name: picked-tests
     after: test
-    command: "GOTOOLCHAIN=local make lint test"
+    command: "baseline tests"
   - name: install-script
     after: test
     command: 'GOTOOLCHAIN=local sh -c ''d=$(mktemp -d) && trap "rm -rf $d bin/cali" EXIT && export PATH=$d/bin:$PATH BINDIR=$d/bin && sh scripts/install.sh && sh scripts/install.sh --uninstall'''
@@ -15,3 +15,10 @@ gates:
   - name: cross-windows
     after: test
     command: "GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=windows go vet ./... && GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=windows go test -run '^$' -exec true ./..."
+auto_fix:
+  rebase: 0
+  lint: 0
+  test: 0
+  document: 0
+  ci: 0
+  review: 0

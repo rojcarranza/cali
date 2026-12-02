@@ -64,7 +64,7 @@ func TestReadRejectsBadVersion(t *testing.T) {
 }
 
 func TestReadRejectsBadSource(t *testing.T) {
-	p := writeFile(t, "version: 1\nskills:\n  x:\n    source: ftp://user:hunter2@host/x\n")
+	p := writeFile(t, "version: 1\nskills:\n  x:\n    source: ftp://user:hunter2@host/x\n") // baseline:allow-secret
 	_, err := Read(p)
 	if err == nil {
 		t.Fatal("want error for bad source")
