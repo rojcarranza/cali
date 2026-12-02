@@ -73,6 +73,8 @@ go build -o bin/cali ./cmd/cali     # build
 go test -v ./...                    # test
 go vet ./... && golangci-lint run   # lint (golangci-lint v2.15.0 or later, the one on PATH is what the no-mistakes gate runs)
 go run ./scripts/sizecheck .        # size check, part of `make lint`
+make quick                          # before a push: size check, build, vet and lint
+make nightly                        # full suite with the race detector and no cache
 ```
 
 The size check fails when a code file passes 1,000 lines and is not on `.baseline-long-files`, or when a listed file grows past its listed count. A listed file may shrink: lower its count, or remove its line once it is under the limit. Split a long file rather than adding it to the list.
