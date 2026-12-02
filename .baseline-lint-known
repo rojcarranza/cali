@@ -1,0 +1,46 @@
+# Lint findings when each check was first listed: check, tab, path, tab, findings.
+# A count may shrink but not grow. A check named alone had no findings then.
+one-sentence
+one-sentence	.claude/agents/architecture-guardian.md	2
+one-sentence	.claude/agents/security-reviewer.md	2
+one-sentence	.claude/agents/test-auditor.md	2
+one-sentence	AGENTS.md	5
+one-sentence	README.md	21
+one-sentence	SETUP.md	10
+one-sentence	VISION.md	1
+one-sentence	docs/adr/0001-system-git.md	4
+one-sentence	docs/adr/0002-yaml-library.md	4
+one-sentence	docs/adr/0003-cli-framework.md	1
+one-sentence	docs/adr/0004-terminal-styling.md	2
+one-sentence	docs/adr/0005-on-disk-layout.md	4
+one-sentence	docs/adr/0006-copilot-targets.md	7
+one-sentence	docs/adr/0007-same-repo-sources.md	6
+one-sentence	docs/adr/0008-default-global-manifest.md	3
+one-sentence	docs/adr/0009-home-relative-config-dir.md	12
+one-sentence	docs/adr/0010-wsl-installs-into-windows-home.md	6
+one-sentence	docs/adr/0011-on-demand-loading.md	5
+one-sentence	docs/adr/0012-mcp-server-mode.md	6
+one-sentence	docs/adr/0013-load-from-skills-repos.md	6
+one-sentence	docs/adr/0014-folder-base-record.md	6
+one-sentence	docs/adr/0015-skill-state-table.md	6
+one-sentence	docs/adr/0016-folder-swap.md	10
+one-sentence	docs/brief.md	10
+one-sentence	docs/superpowers/plans/2026-10-16-cali-mvp.md	30
+one-sentence	docs/superpowers/specs/2026-10-16-cali-design.md	51
+one-sentence	graphify-out/GRAPH_REPORT.md	2
+one-sentence	skills/cali/SKILL.md	11
+step:go-vet
+step:golangci-lint
+test-asserts
+test-process
+test-process	internal/cli/cli_test.go	1
+test-process	internal/find/find_test.go	1
+test-process	internal/gitx/gitx_test.go	1
+test-process	internal/golden/golden_test.go	1
+test-process	internal/install/add_test.go	1
+test-process	internal/update/update_test.go	1
+test-process	scripts/sizecheck/main_test.go	1
+test-retry
+test-sleep
+test-sleep	internal/loader/loader_test.go	1
+ui-structure
