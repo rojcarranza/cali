@@ -1,16 +1,22 @@
 {
-  "languages": ["go", "shell"],
+  "languages": [
+    "go",
+    "shell"
+  ],
   "test_command": "go test ./...",
   "lint_steps": {
-    "go-vet": "go vet ./...",
-    "golangci-lint": "golangci-lint run"
+    "go-vet": "GOTOOLCHAIN=local go vet ./...",
+    "golangci-lint": "GOTOOLCHAIN=local golangci-lint run",
+    "shellcheck": "shellcheck scripts/install.sh"
   },
   "quick_check": "make quick",
   "test_picker": "baseline tests",
   "picker": {
-    "test_files": ["*_test.go"],
-    "run": "go test {dirs}",
-    "run_all": "go test ./...",
+    "test_files": [
+      "*_test.go"
+    ],
+    "run": "GOTOOLCHAIN=local go test {dirs}",
+    "run_all": "GOTOOLCHAIN=local go test ./...",
     "budget_seconds": 120
   },
   "nightly_suite": "make nightly",
@@ -18,6 +24,8 @@
   "nightly_label": "none: no test is labeled for a network or real service yet",
   "gate_command": "git push no-mistakes",
   "uses_secrets": false,
-  "rule_files": ["CLAUDE.md"],
+  "rule_files": [
+    "CLAUDE.md"
+  ],
   "hooks": []
 }

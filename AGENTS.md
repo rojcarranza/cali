@@ -7,6 +7,8 @@ Go CLI for discovering, installing, loading, updating and managing AI agent skil
 - Test: `go test -v ./...`
 - Lint: `make lint`, which runs the size check `go run ./scripts/sizecheck .`, then `go vet ./... && golangci-lint run`
 - Run: `go run ./cmd/cali --version`
+- Quick check before a push: `make quick`, which runs the size check, build, vet and lint
+- Nightly suite on main: `make nightly`, the full suite with the race detector and no cache
 
 ## Rules
 - Read `VISION.md` before proposing or accepting a change: it says what Cali accepts and resists.
