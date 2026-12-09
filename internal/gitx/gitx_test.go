@@ -540,6 +540,65 @@ func TestFetchFallsBackOnlyWhenTheFilterIsRejected(t *testing.T) {
 	}
 }
 
+// addUserConfig appends text to the global git config that fixture set.
+func addUserConfig(t *testing.T, text string) {
+	t.Helper()
+	p := os.Getenv("GIT_CONFIG_GLOBAL")
+	old, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, append(old, text...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Issue #104: with the common rule url."git@github.com:".insteadOf
+// "https://github.com/" in the user's git config, every fetch failed with
+// "transport 'ssh' not allowed", because Cali allows only HTTPS (ADR 0001).
+func TestFetchStaysOnHTTPSWhenGitConfigRewritesItToSSH(t *testing.T) {
+	url := gitHTTPS(t, fixture(t))
+	host, _, _ := strings.Cut(strings.TrimPrefix(url, "https://"), "/")
+	addUserConfig(t, "[url \"git@github.com:\"]\n\tinsteadOf = https://"+host+"/\n")
+	r, err := Open(t.TempDir(), source.Spec{URL: url})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Fetch(context.Background(), nil); err != nil {
+		t.Fatalf("fetch with an ssh rewrite in the git config: %v", err)
+	}
+	c, err := r.Resolve("main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The blob-less mirror downloads the files now, over HTTPS too.
+	tree, err := exportAt(r, c, "skills/a")
+	if err != nil {
+		t.Fatalf("export after the fetch: %v", err)
+	}
+	if len(tree) == 0 || tree[0].Path != "SKILL.md" || string(tree[0].Data) != "---\nname: a\n---\r\nline\r\n" {
+		t.Fatalf("tree = %+v", tree)
+	}
+}
+
+// ADR 0001: git config behaves as on the command line, so a rule that sends a
+// source to another HTTPS address, such as a company mirror, still applies.
+func TestFetchFollowsARewriteToAnotherHTTPSAddress(t *testing.T) {
+	mirror := gitHTTPS(t, fixture(t))
+	base := strings.TrimSuffix(mirror, "owner/repo")
+	addUserConfig(t, "[url \""+base+"\"]\n\tinsteadOf = https://example.invalid/\n")
+	r, err := Open(t.TempDir(), source.Spec{URL: "https://example.invalid/owner/repo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Fetch(context.Background(), nil); err != nil {
+		t.Fatalf("fetch through the mirror rule: %v", err)
+	}
+	if _, err := r.Resolve("main"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOpenLocalReadsCheckedOutHead(t *testing.T) {
 	dir := fixture(t)
 	// A linked worktree on another branch: its HEAD, not main's, is the one read.
