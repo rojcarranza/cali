@@ -44,6 +44,9 @@ type Repo struct {
 	url   string
 	proto string   // value of GIT_ALLOW_PROTOCOL
 	env   []string // extra env of the last Fetch, reused for lazy blob fetches
+	// pin is url when the user's git config rewrites it to a transport proto
+	// does not allow; every git call then maps url to itself.
+	pin string
 	// offline forbids lazy blob fetches (GIT_NO_LAZY_FETCH=1).
 	offline bool
 	head    string // what an empty ref resolves to; empty means refs/cali/head
@@ -114,7 +117,31 @@ func Open(cacheDir string, s source.Spec) (*Repo, error) {
 			return nil, err
 		}
 	}
+	// Git applies the user's url.<base>.insteadOf rules before it connects. A
+	// rule that leaves the allowed protocols, such as the common
+	// url."git@github.com:".insteadOf "https://github.com/", would make every
+	// fetch fail with "transport 'ssh' not allowed" (issue #104). Cali fetches
+	// over HTTPS only (ADR 0001), so it leaves such a rule out by mapping the
+	// URL to itself: git uses the longest insteadOf that matches. A rule that
+	// stays on HTTPS, such as one to a mirror, still applies.
+	out, err = r.git(ctx, nil, "ls-remote", "--get-url", "origin")
+	if err != nil {
+		return nil, err
+	}
+	if !r.allows(strings.TrimSpace(string(out))) {
+		r.pin = s.URL
+	}
 	return r, nil
+}
+
+// allows reports whether url uses a protocol in r.proto.
+func (r *Repo) allows(url string) bool {
+	for _, p := range strings.Split(r.proto, ":") {
+		if strings.HasPrefix(url, p+"://") {
+			return true
+		}
+	}
+	return false
 }
 
 // OpenLocal returns the repository that holds dir, as checked out: an empty
@@ -158,6 +185,10 @@ func environ(base []string, proto string, extra []string) []string {
 // used as given (the caller adds --git-dir where needed).
 func (r *Repo) command(ctx context.Context, env []string, args ...string) *exec.Cmd {
 	full := []string{"-c", "core.autocrlf=false", "-c", "http.followRedirects=false", "-c", "protocol.ext.allow=never"}
+	if r.pin != "" {
+		// A source URL holds no "=" (source.ParseWith), so -c splits it right.
+		full = append(full, "-c", "url."+r.pin+".insteadOf="+r.pin)
+	}
 	full = append(full, args...)
 	if r.offline {
 		env = append(append([]string{}, env...), "GIT_NO_LAZY_FETCH=1")
