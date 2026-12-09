@@ -12,10 +12,10 @@ Skills land where the IDEs look for them, so once installed you can run them in 
 ## Add skills
 
 ```sh
-cali add github:rojcarranza/agent-skills                                # every skill in the repo
-cali add github:rojcarranza/agent-skills --skill roj-explain-logic      # one skill
+cali add github:rojcarranza/agent-skills-work                           # every skill in the repo
+cali add github:rojcarranza/agent-skills-work --skill roj-explain-logic # one skill
 cali add github.com/addyosmani/agent-skills --skill code-simplification # someone else's repo
-cali add -g github:rojcarranza/agent-skills                             # global: every project
+cali add -g github:rojcarranza/agent-skills-work                        # global: every project
 ```
 
 A source is `github:<owner>/<repo>`, `github.com/<owner>/<repo>` or an `https://` URL, including a Bitbucket Data Center clone address such as `https://bitbucket.example.com/scm/PROJ/repo.git` (or `scm/~user/repo` for a personal repository). You can also add `//<folder>` to name one skill folder, and `@<ref>` to pin a branch, tag or commit: `github:obra/superpowers//skills/brainstorming@v1.2.0`.
@@ -27,9 +27,9 @@ If the repository is a Claude plugin or marketplace (it has `.claude-plugin/plug
 ## Update skills
 
 ```sh
-cali update                                                          # dry run for every skill
-cali update github:rojcarranza/agent-skills --apply                  # every skill from that repo
-cali update github:rojcarranza/agent-skills --skill roj-explain-logic --apply
+cali update                                              # dry run for every skill
+cali update github:rojcarranza/agent-skills-work --apply # every skill from that repo
+cali update github:rojcarranza/agent-skills-work --skill roj-explain-logic --apply
 ```
 
 Without `--apply`, `update` shows only what would change. If you edited a skill, Cali merges upstream into your edit. When both sides changed the same lines, it stops and asks. Pick `--keep-mine` or `--take-upstream`, or decide per file with `--resolve SKILL.md=ours|theirs|merge`.
@@ -49,7 +49,7 @@ cali status                # ok, modified (you edited it), behind (no edits, old
 
 ```bash
 cali import claude                                   # list skills of your installed, switched-on Claude plugins
-cali import claude --manifest ~/agent-skills/cali.yaml -g --skill brainstorming
+cali import claude --manifest ~/agent-skills-work/cali.yaml -g --skill brainstorming
 cali import claude --all
 ```
 
@@ -85,7 +85,7 @@ cali sync --prune  # also delete installed skills you just dropped from cali.yam
 **Default global manifest.** To make plain `-g` commands (`list -g`, `find`, `show`, `status -g`, `update -g`, `remove -g`) use that manifest, set its absolute path once in your shell profile:
 
 ```sh
-export CALI_MANIFEST="$HOME/path/to/agent-skills/cali.yaml"   # your clone
+export CALI_MANIFEST="$HOME/path/to/agent-skills-work/cali.yaml"   # your clone
 ```
 
 `--manifest` still wins over `CALI_MANIFEST`, and `sync -g` in a project still uses that project's `cali.yaml`. Project scope ignores `CALI_MANIFEST`.
@@ -93,10 +93,10 @@ export CALI_MANIFEST="$HOME/path/to/agent-skills/cali.yaml"   # your clone
 **First run.** If there is no `cali.yaml` yet, `sync` offers to install a default skill repo. Set it once in your shell profile:
 
 ```sh
-export CALI_DEFAULT_SOURCE=github:rojcarranza/agent-skills
+export CALI_DEFAULT_SOURCE=github:rojcarranza/agent-skills-work
 ```
 
-`cali sync -g` then asks `Install every skill from github:rojcarranza/agent-skills?`. Without a terminal it only prints the `cali add` command to run.
+`cali sync -g` then asks `Install every skill from github:rojcarranza/agent-skills-work?`. Without a terminal it only prints the `cali add` command to run.
 
 ## Commands
 

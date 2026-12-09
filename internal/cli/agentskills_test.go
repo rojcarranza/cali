@@ -12,7 +12,7 @@ import (
 	"github.com/rojcarranza/cali/internal/source"
 )
 
-// Integration with a real agent-skills clone (github.com/rojcarranza/agent-skills),
+// Integration with a real agent-skills clone (github.com/rojcarranza/agent-skills-work),
 // the main consumer of cali.yaml. Skipped unless CALI_AGENT_SKILLS names that
 // clone. Needs network and a token that can read it (GITHUB_TOKEN or gh auth):
 //

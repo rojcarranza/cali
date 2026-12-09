@@ -244,9 +244,12 @@ func deps(out io.Writer) (install.Deps, error) {
 	}, nil
 }
 
-// ghToken asks the GitHub CLI for a token; any failure means no token. A var so tests can count runs.
+// ghToken asks the GitHub CLI for its github.com token, the only host Cali
+// sends a token to; any failure means no token. Without --hostname gh prints
+// its default host's token, which may be a GHE.com host's that github.com
+// rejects (issue #102). A var so tests can count runs.
 var ghToken = func() (string, error) {
-	b, err := exec.Command("gh", "auth", "token").Output()
+	b, err := exec.Command("gh", "auth", "token", "--hostname", "github.com").Output()
 	if err != nil {
 		return "", err
 	}

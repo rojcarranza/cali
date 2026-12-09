@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -605,5 +606,32 @@ func TestDoctorAgentModeAndJSON(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(out), &j); err != nil || len(j.Findings) != 1 || j.Findings[0].Kind != "duplicate" {
 		t.Fatalf("json: %v %q", err, out)
+	}
+}
+
+// Issue #102: on a computer whose gh is signed in to a GHE.com host as its
+// default host, gh auth token prints that host's token, and cali sent it to
+// github.com, which rejected it. Cali asks gh for its github.com token.
+func TestGhTokenIsGhsGithubComToken(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in gh is a shell script")
+	}
+	bin := t.TempDir()
+	// Answers as gh does when signed in to github.com and to example.ghe.com,
+	// its default host (GH_HOST=example.ghe.com): without --hostname it prints
+	// the default host's token.
+	gh := `#!/bin/sh
+case "$*" in
+"auth token" | "auth token --hostname example.ghe.com") echo gho_exampleGheToken ;;
+"auth token --hostname github.com") echo gho_githubComToken ;;
+*) echo "no oauth token found for $4" >&2; exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(gh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if tok, err := ghToken(); tok != "gho_githubComToken" || err != nil {
+		t.Fatalf("token = %q, %v; want gh's github.com token", tok, err)
 	}
 }
