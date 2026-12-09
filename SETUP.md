@@ -22,7 +22,7 @@ cali --version
 
 ## Log in to GitHub
 
-Private repos such as `rojcarranza/agent-skills` need a token. Cali reads `GITHUB_TOKEN` or `GH_TOKEN`, then falls back to your gh login for github.com (`gh auth token --hostname github.com`):
+Private repos need a token. Cali reads `GITHUB_TOKEN` or `GH_TOKEN`, then falls back to your gh login for github.com (`gh auth token --hostname github.com`):
 
 ```sh
 gh auth login
@@ -34,8 +34,8 @@ When GitHub rejects it, such as an expired token or one for a GitHub Enterprise 
 ## Set up your skills repo
 
 ```sh
-cali setup github:rojcarranza/agent-skills   # once per computer: no clone needed
-cali load roj-one-slide                      # from any folder
+cali setup github:rojcarranza/agent-skills-work # once per computer: no clone needed
+cali load roj-one-slide                         # from any folder
 ```
 
 `cali setup` adds the repo to `sources` in your global `cali.yaml` and installs the `cali` skill. `cali load <name>` then finds the skill in that repo, pins it, records it as `load: on-demand` and copies it in. In WSL, setup also saves your Windows home, and `load`, `unload`, `sync`, `update`, `status`, `list` and `remove` with `-g` cover both it (VS Code, JetBrains) and the WSL home (Copilot CLI, Claude Code); see [ADR 0013](docs/adr/0013-load-from-skills-repos.md).
@@ -43,8 +43,8 @@ cali load roj-one-slide                      # from any folder
 ## First run without setup
 
 ```sh
-export CALI_DEFAULT_SOURCE=github:rojcarranza/agent-skills   # add to ~/.zshrc or ~/.bashrc
-cali sync -g                                                 # answers yes: installs every skill globally
+export CALI_DEFAULT_SOURCE=github:rojcarranza/agent-skills-work # add to ~/.zshrc or ~/.bashrc
+cali sync -g                                                    # answers yes: installs every skill globally
 cali list -g
 ```
 
@@ -87,7 +87,7 @@ Try a build without touching your real skills. Point `HOME` and the Cali dirs at
   export GITHUB_TOKEN="$(gh auth token --hostname github.com)"
   export HOME="$PWD/tmp/home" CALI_CONFIG_DIR="$PWD/tmp/config" CALI_DATA_DIR="$PWD/tmp/data" CALI_CACHE_DIR="$PWD/tmp/cache"
   mkdir -p "$HOME"
-  ./bin/cali add -g github:rojcarranza/agent-skills --skill roj-grill-plan
+  ./bin/cali add -g github:rojcarranza/agent-skills-work --skill roj-grill-plan
   ./bin/cali list -g
 )
 ```

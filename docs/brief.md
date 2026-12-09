@@ -4,7 +4,7 @@ Status: approved (2026-10-16)
 Repo: https://github.com/rojcarranza/cali
 
 ## Problem
-My agent skills come from my own repo (`rojcarranza/agent-skills`) and from several upstream repos, and they reach my machines through four install routes (APM, `install.py`, `npx skills`, a Claude Code plugin). Updating an upstream skill I have customized overwrites my changes, and nothing tells me which skills are outdated, edited or missing a skill they rely on.
+My agent skills come from my own repo (`rojcarranza/agent-skills-work`) and from several upstream repos, and they reach my machines through four install routes (APM, `install.py`, `npx skills`, a Claude Code plugin). Updating an upstream skill I have customized overwrites my changes, and nothing tells me which skills are outdated, edited or missing a skill they rely on.
 
 ## Target user and main job-to-be-done
 - User: me (Roj), on a personal Mac and a work Windows machine (Git Bash, VDI) plus WSL, using Claude Code and GitHub Copilot.
@@ -36,7 +36,7 @@ Cali is one Go binary that installs, pins, updates and syncs agent skills from a
 4. No full-screen interactive dashboard in the MVP (planned for v1.1).
 5. No hosted registry, website or public catalog service.
 6. No GUI, VS Code extension or JetBrains plugin.
-7. No managing MCP servers, agent instructions files or non-skill config (APM did this; Cali does not, for now). MCP servers move to a small standalone setup script in `agent-skills` when APM is retired.
+7. No managing MCP servers, agent instructions files or non-skill config (APM did this; Cali does not, for now). MCP servers move to a small standalone setup script in `agent-skills-work` when APM is retired.
 8. No team or multi-user features (shared registries, permissions, publishing workflows).
 9. No support for agents beyond Claude Code and GitHub Copilot in the MVP.
 10. No skill authoring or evaluation tooling (writing, linting or testing SKILL.md content).
