@@ -28,7 +28,8 @@ Private repos such as `rojcarranza/agent-skills` need a token. Cali reads `GITHU
 gh auth login
 ```
 
-The token goes only to `github.com`, through git's environment. When GitHub rejects it, such as an expired token or one for a GitHub Enterprise host, Cali fetches once more without it, so public repos still install.
+The token goes only to `github.com`, through git's environment.
+When GitHub rejects it, such as an expired token or one for a GitHub Enterprise host, Cali fetches once more without it, so public repos still install.
 
 ## Set up your skills repo
 
