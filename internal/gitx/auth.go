@@ -25,10 +25,16 @@ func AuthEnv(host string, getenv func(string) string, ghToken func() (string, er
 	if token == "" {
 		return nil
 	}
+	return headerEnv("https://github.com/", token)
+}
+
+// headerEnv is the git environment that sends token on every request to a
+// URL under prefix.
+func headerEnv(prefix, token string) []string {
 	cred := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
 	return []string{
 		"GIT_CONFIG_COUNT=1",
-		"GIT_CONFIG_KEY_0=http.https://github.com/.extraheader",
+		"GIT_CONFIG_KEY_0=http." + prefix + ".extraheader",
 		"GIT_CONFIG_VALUE_0=AUTHORIZATION: basic " + cred,
 	}
 }

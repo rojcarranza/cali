@@ -229,7 +229,24 @@ func scrub(s string, env []string) string {
 // filter support needs no fallback: git warns and fetches everything.
 // env is extra environment, e.g. AuthEnv; it is kept for later lazy blob
 // fetches, so Fetch must run before Export.
+//
+// When a fetch with env fails, Fetch tries once more without it, and later
+// lazy fetches then go without it too. GitHub answers a token it does not
+// accept (an expired one, or one for another GitHub host) with 401 even for a
+// public repo, and with git's prompts off that fails the fetch (issue #102).
+// When both fail, the error is the one with env.
 func (r *Repo) Fetch(ctx context.Context, env []string) error {
+	err := r.fetch(ctx, env)
+	if err == nil || len(env) == 0 || ctx.Err() != nil {
+		return err
+	}
+	if r.fetch(ctx, nil) != nil {
+		return err
+	}
+	return nil
+}
+
+func (r *Repo) fetch(ctx context.Context, env []string) error {
 	r.env = env
 	specs := []string{
 		"+refs/heads/*:refs/heads/*",

@@ -22,13 +22,13 @@ cali --version
 
 ## Log in to GitHub
 
-Private repos such as `rojcarranza/agent-skills` need a token. Cali reads `GITHUB_TOKEN` or `GH_TOKEN`, then falls back to `gh auth token`:
+Private repos such as `rojcarranza/agent-skills` need a token. Cali reads `GITHUB_TOKEN` or `GH_TOKEN`, then falls back to your gh login for github.com (`gh auth token --hostname github.com`):
 
 ```sh
 gh auth login
 ```
 
-The token goes only to `github.com`, through git's environment.
+The token goes only to `github.com`, through git's environment. When GitHub rejects it, such as an expired token or one for a GitHub Enterprise host, Cali fetches once more without it, so public repos still install.
 
 ## Set up your skills repo
 
@@ -83,7 +83,7 @@ Try a build without touching your real skills. Point `HOME` and the Cali dirs at
 
 ```sh
 (
-  export GITHUB_TOKEN="$(gh auth token)"
+  export GITHUB_TOKEN="$(gh auth token --hostname github.com)"
   export HOME="$PWD/tmp/home" CALI_CONFIG_DIR="$PWD/tmp/config" CALI_DATA_DIR="$PWD/tmp/data" CALI_CACHE_DIR="$PWD/tmp/cache"
   mkdir -p "$HOME"
   ./bin/cali add -g github:rojcarranza/agent-skills --skill roj-grill-plan
