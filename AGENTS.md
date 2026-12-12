@@ -20,8 +20,8 @@ Go CLI for discovering, installing, loading, updating and managing AI agent skil
 
 ## Pull requests
 - No PR without a GitHub issue. Put `Closes #<n>` in the PR body. If none exists, create one before opening the PR.
-- Push through `git push no-mistakes`, never `origin`. Run `no-mistakes init` in your working copy before each push (safe to repeat): the gate reads the working copy that last ran it, and once that copy is deleted a push starts no run and reports `fork/exec .../git: no such file or directory`.
-- Right after opening a PR that did not go through no-mistakes, run `/code-review` on it (changes pushed through `git push no-mistakes` are reviewed by its Review step instead). Fix every confirmed finding on the PR branch, re-run the tests, and push before asking for merge.
+- Crew pushes run the gate as a check only: `no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push`, then `git push origin <branch>`. Run `no-mistakes init` in your working copy before each gate run (safe to repeat): the gate reads the working copy that last ran it, and once that copy is deleted a run starts nothing and reports `fork/exec .../git: no such file or directory`.
+- Right after opening a PR, run `/code-review` on it. The crew gate run skips the gate's Review step, so this is the PR's only review. Fix every confirmed finding on the PR branch, re-run the tests, and push before asking for merge.
 
 ## When compacting, keep
 - Current task
