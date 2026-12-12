@@ -22,7 +22,7 @@
   "nightly_suite": "make nightly",
   "unit_tests": "none: the tests run real git and the filesystem by design (ADR 0001); splitting them is a separate task",
   "nightly_label": "none: no test is labeled for a network or real service yet",
-  "gate_command": "git push no-mistakes",
+  "gate_command": "no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push, then git push origin <branch>",
   "uses_secrets": false,
   "rule_files": [
     "CLAUDE.md"
