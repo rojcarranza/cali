@@ -54,7 +54,7 @@ It is not a registry, a website or a public catalog, and it has no team, sharing
 It does not write, lint or evaluate skill content, and it does not resolve dependencies; `doctor` and `status` warn about unmet needs and install nothing (brief, ADR 0006).
 It does not manage other tools' MCP servers or agent instruction files. It copies a skill into the folders an agent reads on request (ADR 0011), and `cali mcp` serves the same catalog and loading over MCP (ADR 0012), but it does not stream skills into context or run skill scripts.
 It supports Claude Code and GitHub Copilot today because those are the subscriptions in use, and no design choice limits it to them; a new agent is added as a target through an ADR.
-The repo holds itself to the same standard: gates run through `no-mistakes`, each behavior has a test, and every decision with a cost has an ADR.
+The repo holds itself to the same standard: gates run through `baseline gate`, each behavior has a test, and every decision with a cost has an ADR.
 
 A change aligns when it moves cali toward orchestrating skills from the user's use case, or helps the user find, learn about, load or update skills from a git source into the folders an agent reads.
 It must also keep every local edit and pin, behave the same on all three platforms, and add no dependency or service without an ADR.

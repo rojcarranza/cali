@@ -73,7 +73,7 @@ Git Bash and WSL can share one global `cali.yaml` ([ADR 0009](docs/adr/0009-home
 ```sh
 go build -o bin/cali ./cmd/cali     # build
 go test -v ./...                    # test
-go vet ./... && golangci-lint run   # lint (golangci-lint v2.15.0 or later, the one on PATH is what the no-mistakes gate runs)
+go vet ./... && golangci-lint run   # lint (golangci-lint v2.15.0 or later, the one on PATH is what the gate runs)
 go run ./scripts/sizecheck .        # size check, part of `make lint`
 make quick                          # before a push: size check, build, vet and lint
 make nightly                        # full suite with the race detector and no cache
