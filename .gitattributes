@@ -6,3 +6,4 @@ graphify-out/manifest.json merge=graphify-ours
 graphify-out/graph.html merge=graphify-ours
 graphify-out/.graphify_labels.json merge=graphify-ours
 graphify-out/.graphify_labels.json.sig merge=graphify-ours
+.githooks/* text eol=lf
